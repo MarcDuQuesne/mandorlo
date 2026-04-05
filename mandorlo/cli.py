@@ -71,6 +71,12 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Use a white background for generated replot output (default: black)",
     )
+    parser.add_argument(
+        "--overlap-tolerance",
+        type=float,
+        default=0.0,
+        help="Maximum allowed intersection area as fraction of piece area (0.0=none, 1.0=complete; default: 0.0)",
+    )
     return parser
 
 
@@ -115,6 +121,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.canvas_scale < 1.0:
         print("error: --canvas-scale must be >= 1.0", file=sys.stderr)
         return 1
+    if args.overlap_tolerance < 0.0 or args.overlap_tolerance > 1.0:
+        print("error: --overlap-tolerance must be in [0.0, 1.0]", file=sys.stderr)
+        return 1
     if args.generate_replot and args.output is None:
         print("error: --output is required with --generate-replot", file=sys.stderr)
         return 1
@@ -131,6 +140,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 seed=args.seed,
                 background_white=args.background_white,
                 canvas_scale=args.canvas_scale,
+                overlap_tolerance=args.overlap_tolerance,
             )
             replot = PieceReplotGenerator().generate(image, config)
             assert args.output is not None

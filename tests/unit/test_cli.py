@@ -67,3 +67,67 @@ def test_cli_returns_error_for_missing_image(
     assert exit_code == 1
     assert "error:" in captured.err
     assert "Image not found" in captured.err
+
+
+def test_cli_generates_replot_with_overlap_tolerance(
+    capsys: pytest.CaptureFixture[str],
+    image_2x3_path: Path,
+    tmp_path: Path,
+) -> None:
+    output_path = tmp_path / "replot_overlap.png"
+
+    exit_code = cli.main(
+        [
+            str(image_2x3_path),
+            "--generate-replot",
+            "--output",
+            str(output_path),
+            "--seed",
+            "7",
+            "--overlap-tolerance",
+            "0.2",
+        ]
+    )
+
+    captured = capsys.readouterr()
+    assert exit_code == 0
+    assert "generated_pieces=6" in captured.out
+    assert output_path.exists()
+
+
+def test_cli_rejects_invalid_overlap_tolerance(
+    capsys: pytest.CaptureFixture[str],
+    image_2x3_path: Path,
+    tmp_path: Path,
+) -> None:
+    output_path = tmp_path / "replot.png"
+
+    # Test negative value
+    exit_code = cli.main(
+        [
+            str(image_2x3_path),
+            "--generate-replot",
+            "--output",
+            str(output_path),
+            "--overlap-tolerance",
+            "-0.1",
+        ]
+    )
+    assert exit_code == 1
+    captured = capsys.readouterr()
+    assert "overlap-tolerance must be in [0.0, 1.0]" in captured.err
+
+    # Test value > 1.0
+    exit_code = cli.main(
+        [
+            str(image_2x3_path),
+            "--generate-replot",
+            "--output",
+            str(output_path),
+            "--overlap-tolerance",
+            "1.5",
+        ]
+    )
+    assert exit_code == 1
+    captured = capsys.readouterr()
+    assert "overlap-tolerance must be in [0.0, 1.0]" in captured.err
