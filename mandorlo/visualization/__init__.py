@@ -1,3 +1,5 @@
 """Visualization and rendering module."""
 
-__all__ = ["renderer"]
+from mandorlo.visualization.piece_plotter import PiecePlotter
+
+__all__ = ["PiecePlotter"]
