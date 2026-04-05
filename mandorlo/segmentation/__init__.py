@@ -1,3 +1,5 @@
 """Piece segmentation module."""
 
-__all__ = ["piece_segmenter"]
+from mandorlo.segmentation.piece_segmenter import PieceSegmenter, SegmentationResult
+
+__all__ = ["PieceSegmenter", "SegmentationResult"]
