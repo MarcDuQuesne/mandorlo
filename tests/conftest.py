@@ -42,6 +42,23 @@ def image_not_unique_bgr(image_not_unique_path: Path) -> NDArray[np.uint8]:
 
 
 @pytest.fixture
+def image_generated_square_path() -> Path:
+    """Path to generated square outline fixture image."""
+    return Path(__file__).resolve().parent / "images" / "generated_square_outline.png"
+
+
+@pytest.fixture
+def image_generated_square_gray(image_generated_square_path: Path) -> NDArray[np.uint8]:
+    """Load the generated square fixture as a grayscale image."""
+    image = cv2.imread(str(image_generated_square_path), cv2.IMREAD_GRAYSCALE)
+    if image is None:
+        raise FileNotFoundError(
+            f"Fixture not found or unreadable: {image_generated_square_path}"
+        )
+    return cast(NDArray[np.uint8], image)
+
+
+@pytest.fixture
 def simple_10_piece_puzzle() -> dict[str, object]:
     """Fixture: A simple 10-piece synthetic puzzle.
 

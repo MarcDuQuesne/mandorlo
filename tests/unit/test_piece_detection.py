@@ -104,3 +104,25 @@ def test_detector_not_unique_bounding_boxes_are_valid(
         assert h > 0
         assert x + w <= image_for_detection.shape[1]
         assert y + h <= image_for_detection.shape[0]
+
+
+def test_detector_generated_square_corners_match_expected_coordinates(
+    image_generated_square_gray: NDArray[np.uint8],
+) -> None:
+    detector = PieceDetector(min_area=100)
+    result = detector.detect(image_generated_square_gray)
+
+    assert len(result.pieces) == 1
+    piece = result.pieces[0]
+    assert piece.corners is not None
+
+    expected_corners = np.array(
+        [
+            [50, 50],
+            [149, 50],
+            [149, 149],
+            [50, 149],
+        ],
+        dtype=np.int32,
+    )
+    np.testing.assert_array_equal(piece.corners, expected_corners)
