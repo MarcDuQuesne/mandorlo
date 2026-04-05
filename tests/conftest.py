@@ -25,6 +25,23 @@ def image_2x3_bgr(image_2x3_path: Path) -> NDArray[np.uint8]:
 
 
 @pytest.fixture
+def image_not_unique_path() -> Path:
+    """Path to the not-unique fixture image with 12 visible pieces."""
+    return Path(__file__).resolve().parent / "images" / "not-unique.jpg"
+
+
+@pytest.fixture
+def image_not_unique_bgr(image_not_unique_path: Path) -> NDArray[np.uint8]:
+    """Load the not-unique fixture as a BGR image (OpenCV default)."""
+    image = cv2.imread(str(image_not_unique_path), cv2.IMREAD_COLOR)
+    if image is None:
+        raise FileNotFoundError(
+            f"Fixture not found or unreadable: {image_not_unique_path}"
+        )
+    return cast(NDArray[np.uint8], image)
+
+
+@pytest.fixture
 def simple_10_piece_puzzle() -> dict[str, object]:
     """Fixture: A simple 10-piece synthetic puzzle.
 
