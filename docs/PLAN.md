@@ -38,7 +38,7 @@ Build a TDD-driven jigsaw puzzle solver in Python targeting a simplified MVP: si
 - Heavy occlusion handling
 - Complex lighting/shadow scenarios
 
-**Python version:** 3.9+
+**Python version:** 3.10+
 **Development environment:** Local CLI + pytest, no heavy ML frameworks initially
 
 ---
@@ -128,22 +128,25 @@ Raw Image → Preprocess → Background Removal → Detection
 # Pseudo-code for core data structures
 class Piece:
     id: int
-    contour: np.ndarray          # OpenCV contour points
-    image_crop: np.ndarray       # RGB crop
+    contour: np.ndarray  # OpenCV contour points
+    image_crop: np.ndarray  # RGB crop
     edge_descriptors: Dict[str, np.ndarray]  # Features per edge
-    
+
+
 class EdgeMatch:
     piece_a_id: int
     piece_b_id: int
     edge_a: str  # 'top', 'bottom', 'left', 'right'
     edge_b: str
     confidence: float
-    
+
+
 class SolvedPuzzle:
     pieces: Dict[int, Piece]
     placements: Dict[int, Placement]  # (x, y, rotation)
-    edge_matches: List[EdgeMatch]     # Ground truth
-    
+    edge_matches: List[EdgeMatch]  # Ground truth
+
+
 class Placement:
     piece_id: int
     x: float
@@ -287,6 +290,7 @@ def simple_10_piece_puzzle():
     """Generates a known 10-piece puzzle, returns image + ground truth."""
     gen = SyntheticPuzzleGen(seed=42)
     return gen.create_puzzle(grid=(2, 5), piece_size=50)
+
 
 @pytest.fixture
 def complex_50_piece_puzzle():
@@ -446,7 +450,7 @@ build-backend = "setuptools.build_meta"
 name = "mandorlo"
 version = "0.1.0"
 description = "Jigsaw puzzle solver with TDD"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 dependencies = [
     "numpy>=1.20",
     "opencv-python>=4.5",
@@ -481,7 +485,7 @@ target-version = "py39"
 select = ["E", "F", "W", "I", "N"]
 
 [tool.mypy]
-python_version = "3.9"
+python_version = "3.10"
 strict = true
 disallow_untyped_defs = true
 ```
@@ -666,7 +670,7 @@ Image Loader → Preprocessor → Background Remover
 
 ## Quick Reference: MVP Checklist
 
-- [ ] Python 3.9+ environment ready
+- [ ] Python 3.10+ environment ready
 - [ ] `pyproject.toml` with deps
 - [ ] `SyntheticPuzzleGen` works + tests pass
 - [ ] Preprocessing module + tests (>85% coverage)

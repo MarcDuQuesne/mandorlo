@@ -19,7 +19,7 @@ Mandorlo automatically solves jigsaw puzzles from images. The system detects puz
 
 ## Requirements
 
-- Python 3.9+
+- Python 3.10+
 - Dependencies: numpy, opencv-python, scikit-image, scipy, Pillow, matplotlib
 - Dev dependencies: pytest, mypy, ruff, pre-commit
 
@@ -124,7 +124,7 @@ uv run pytest tests/ -v
 
 See [docs/PLAN.md](docs/PLAN.md) for the full development roadmap.
 
-- [ ] Python 3.9+ environment ready
+- [ ] Python 3.10+ environment ready
 - [ ] `uv sync` installs all dependencies
 - [ ] `SyntheticPuzzleGen` implemented & tested
 - [ ] Preprocessing module (>85% coverage)

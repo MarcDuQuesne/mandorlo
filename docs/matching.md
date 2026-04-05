@@ -108,7 +108,9 @@ Target module: mandorlo/features/matcher.py
 
 ```python
 class PieceMatcher:
-    def __init__(self, w_shape: float = 0.4, w_hu: float = 0.6, top_k: int = 3) -> None: ...
+    def __init__(
+        self, w_shape: float = 0.4, w_hu: float = 0.6, top_k: int = 3
+    ) -> None: ...
 
     def match(self, descriptors: list[PieceDescriptor]) -> MatchResult: ...
 
