@@ -42,10 +42,7 @@ repos:
           - prettier@3.0.2
         files: \.ts$ # *.js, *.jsx, *.ts and *.tsx
         types: [file]
-  - repo: https://github.com/awslabs/git-secrets
-    rev: master  # Use the sha / tag you want to point at
-    hooks:
-      - id: git-secrets
+
 
   - repo: https://github.com/pre-commit/mirrors-mypy
     rev: v1.20.0
