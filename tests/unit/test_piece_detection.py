@@ -20,6 +20,7 @@ def test_detector_finds_6_pieces_in_2x3_fixture(image_2x3_path: Path) -> None:
     result = detector.detect(image_u8)
 
     assert len(result.bounding_boxes) == 6
+    assert len(result.pieces) == 6
     assert result.binary_mask.shape[:2] == image_u8.shape[:2]
 
 
@@ -34,6 +35,19 @@ def test_detector_bounding_boxes_are_valid(image_2x3_bgr: NDArray[np.uint8]) -> 
         assert h > 0
         assert x + w <= image_2x3_bgr.shape[1]
         assert y + h <= image_2x3_bgr.shape[0]
+
+
+def test_detector_returns_piece_contours(image_2x3_bgr: NDArray[np.uint8]) -> None:
+    detector = PieceDetector(min_area=500)
+    result = detector.detect(image_2x3_bgr)
+
+    assert len(result.pieces) == len(result.bounding_boxes)
+    for piece, bbox in zip(result.pieces, result.bounding_boxes, strict=True):
+        assert piece.bounding_box == bbox
+        assert piece.contour.ndim == 3
+        assert piece.contour.shape[0] > 0
+        assert piece.contour.shape[1] == 1
+        assert piece.contour.shape[2] == 2
 
 
 def test_detector_finds_12_pieces_in_not_unique_fixture(
@@ -51,6 +65,7 @@ def test_detector_finds_12_pieces_in_not_unique_fixture(
     result = detector.detect(image_for_detection)
 
     assert len(result.bounding_boxes) == 12
+    assert len(result.pieces) == 12
     assert result.binary_mask.shape[:2] == image_for_detection.shape[:2]
 
 
@@ -65,6 +80,7 @@ def test_detector_not_unique_bounding_boxes_are_valid(
     result = detector.detect(image_for_detection)
 
     assert len(result.bounding_boxes) == 12
+    assert len(result.pieces) == 12
     for x, y, w, h in result.bounding_boxes:
         assert x >= 0
         assert y >= 0

@@ -1,6 +1,6 @@
 """Baseline piece detector for clean high-contrast fixtures."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import cast
 
 import cv2
@@ -8,6 +8,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from mandorlo.image.preprocessing import to_grayscale
+from mandorlo.types_ import Piece
 
 
 @dataclass
@@ -16,6 +17,7 @@ class DetectionResult:
 
     binary_mask: NDArray[np.uint8]
     bounding_boxes: list[tuple[int, int, int, int]]
+    pieces: list[Piece] = field(default_factory=list)
 
 
 class PieceDetector:
@@ -33,15 +35,16 @@ class PieceDetector:
         lower = np.array(self.bright_threshold_low, dtype=np.uint8)
         upper = np.array(255, dtype=np.uint8)
         binary_mask = cast(NDArray[np.uint8], cv2.inRange(gray, lower, upper))
-        count, _, stats_raw, _ = cv2.connectedComponentsWithStats(
+        count, labels_raw, stats_raw, _ = cv2.connectedComponentsWithStats(
             binary_mask, connectivity=8
         )
+        labels = cast(NDArray[np.int32], labels_raw)
         stats = cast(NDArray[np.int32], stats_raw)
 
         image_area = gray.shape[0] * gray.shape[1]
         max_area = int(image_area * 0.5)
 
-        bboxes: list[tuple[int, int, int, int]] = []
+        candidates: list[tuple[tuple[int, int, int, int], Piece]] = []
         for label in range(1, count):
             x = int(stats[label, cv2.CC_STAT_LEFT])
             y = int(stats[label, cv2.CC_STAT_TOP])
@@ -51,7 +54,37 @@ class PieceDetector:
 
             if area < self.min_area or area > max_area:
                 continue
-            bboxes.append((x, y, w, h))
 
-        bboxes.sort(key=lambda box: (box[1], box[0]))
-        return DetectionResult(binary_mask=binary_mask, bounding_boxes=bboxes)
+            component = np.zeros(labels.shape, dtype=np.uint8)
+            component[labels == label] = 255
+            contours, _ = cv2.findContours(
+                component, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
+            )
+            if not contours:
+                continue
+
+            contour = max(contours, key=cv2.contourArea).astype(np.int32)
+            crop = image[y : y + h, x : x + w].copy()
+            piece = Piece(
+                id=-1,
+                contour=contour,
+                image_crop=crop,
+                bounding_box=(x, y, w, h),
+            )
+            candidates.append(((x, y, w, h), piece))
+
+        sorted_candidates = sorted(
+            candidates, key=lambda item: (item[0][1], item[0][0])
+        )
+        bboxes: list[tuple[int, int, int, int]] = []
+        pieces: list[Piece] = []
+        for piece_id, (bbox, piece) in enumerate(sorted_candidates):
+            piece.id = piece_id
+            bboxes.append(bbox)
+            pieces.append(piece)
+
+        return DetectionResult(
+            binary_mask=binary_mask,
+            bounding_boxes=bboxes,
+            pieces=pieces,
+        )
