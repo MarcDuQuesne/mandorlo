@@ -1,30 +1,66 @@
 repos:
-  - repo: https://github.com/charliermarsh/ruff-pre-commit
-    rev: v0.1.0
-    hooks:
-      - id: ruff
-        args: [--fix]
-      - id: ruff-format
-
-  - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v1.0.0
-    hooks:
-      - id: mypy
-        additional_dependencies:
-          [
-            "numpy",
-            "opencv-python",
-            "scikit-image",
-            "scipy",
-            "Pillow",
-            "matplotlib",
-          ]
-        args: []
-
   - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+      - id: check-ast
+      - id: check-xml
+      - id: check-builtin-literals
+      - id: check-yaml
+      - id: check-symlinks
+      - id: check-json
+      - id: check-docstring-first
+      - id: debug-statements
+      - id: detect-private-key
+        # - id: detect-aws-credentials # crashes when files are not encoded in utf-8
+        # args: [--allow-missing-credentials]
+      - id: check-executables-have-shebangs
+      - id: check-added-large-files # Some test data file exceed 5MB
+        args: ["--maxkb=10000"]
+      - id: check-merge-conflict
+      - id: mixed-line-ending
+      - id: no-commit-to-branch
+        args: ["--branch", "main"]
+
+  - repo: https://github.com/psf/black
+    rev: 26.3.1
+    hooks:
+      - id: black
+  - repo: https://github.com/compilerla/conventional-pre-commit
     rev: v4.4.0
     hooks:
-      - id: trailing-whitespace
-      - id: end-of-file-fixer
-      - id: check-yaml
-      - id: debug-statements
+      - id: conventional-pre-commit
+        stages: [commit-msg]
+        args: [] # optional: list of Conventional Commits types to allow e.g. [feat, fix, ci, chore, test]
+  - repo: https://github.com/pre-commit/mirrors-eslint
+    rev: v10.2.0 # Use the sha / tag you want to point at
+    hooks:
+      - id: eslint
+        additional_dependencies:
+          - eslint@8.47.0
+          - prettier@3.0.2
+        files: \.ts$ # *.js, *.jsx, *.ts and *.tsx
+        types: [file]
+  - repo: https://github.com/awslabs/git-secrets
+    rev: master  # Use the sha / tag you want to point at
+    hooks:
+      - id: git-secrets
+
+  - repo: https://github.com/pre-commit/mirrors-mypy
+    rev: v1.20.0
+    hooks:
+      - id: mypy
+        args: ["--ignore-missing-imports", "--check-untyped-defs"]
+        additional_dependencies: ["types-python-slugify", "types-pytz", "types-PyYAML", "types-requests"]
+
+  - repo: https://github.com/pre-commit/mirrors-isort
+    rev: v5.10.1
+    hooks:
+      - id: isort
+        args: ["--profile", "black"]
+
+  - repo: https://github.com/asottile/blacken-docs
+    rev: 1.20.0
+    hooks:
+      - id: blacken-docs
