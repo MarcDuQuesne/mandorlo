@@ -1,11 +1,16 @@
 """Integration tests for segment -> describe -> match pipeline."""
 
+import numpy as np
+from numpy.typing import NDArray
+
 from mandorlo.features.descriptor import PieceDescriptorExtractor
 from mandorlo.features.matcher import PieceMatcher
 from mandorlo.segmentation.piece_segmenter import PieceSegmenter
 
 
-def test_segment_describe_match_pipeline_returns_ranked_candidates(image_2x3_bgr) -> None:
+def test_segment_describe_match_pipeline_returns_ranked_candidates(
+    image_2x3_bgr: NDArray[np.uint8],
+) -> None:
     segmenter = PieceSegmenter(min_area=500)
     segmented = segmenter.segment(image_2x3_bgr)
 
@@ -25,9 +30,11 @@ def test_segment_describe_match_pipeline_returns_ranked_candidates(image_2x3_bgr
         assert all(0.0 <= c.score <= 1.0 for c in candidates)
 
 
-def test_match_order_is_stable_for_same_input(image_2x3_bgr) -> None:
+def test_match_order_is_stable_for_same_input(image_2x3_bgr: NDArray[np.uint8]) -> None:
     segmenter = PieceSegmenter(min_area=500)
-    descriptors = PieceDescriptorExtractor().describe_pieces(segmenter.segment(image_2x3_bgr).pieces)
+    descriptors = PieceDescriptorExtractor().describe_pieces(
+        segmenter.segment(image_2x3_bgr).pieces
+    )
 
     matcher = PieceMatcher(top_k=3)
     r1 = matcher.match(descriptors)

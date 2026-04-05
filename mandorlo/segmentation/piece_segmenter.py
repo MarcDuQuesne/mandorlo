@@ -1,6 +1,7 @@
 """Baseline piece segmentation for clean test fixtures."""
 
 from dataclasses import dataclass
+from typing import cast
 
 import cv2
 import numpy as np
@@ -40,24 +41,37 @@ class PieceSegmenter:
             raise ValueError("Expected 2D grayscale or 3D color image")
 
         gray = image if image.ndim == 2 else cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        gray_u8 = cast(NDArray[np.uint8], gray)
         # Strategy 1: foreground extraction from dark pixels.
-        _, binary_mask = cv2.threshold(gray, self.threshold, 255, cv2.THRESH_BINARY_INV)
-        count, labels, stats, _ = cv2.connectedComponentsWithStats(
+        _, binary_mask_raw = cv2.threshold(
+            gray_u8, self.threshold, 255, cv2.THRESH_BINARY_INV
+        )
+        binary_mask = cast(NDArray[np.uint8], binary_mask_raw)
+        count, labels_raw, stats_raw, _ = cv2.connectedComponentsWithStats(
             binary_mask, connectivity=8
         )
+        labels = cast(NDArray[np.int32], labels_raw)
+        stats = cast(NDArray[np.int32], stats_raw)
         pieces = self._extract_pieces(image=image, labels=labels, stats=stats)
 
         # Strategy 2 fallback: detect bright piece interiors separated by dark borders.
         if len(pieces) <= 1:
-            bright_mask = cv2.inRange(gray, self.bright_threshold_low, 255)
-            bright_count, bright_labels, bright_stats, _ = (
-                cv2.connectedComponentsWithStats(
-                    bright_mask,
-                    connectivity=8,
-                )
+            lower = np.array(self.bright_threshold_low, dtype=np.uint8)
+            upper = np.array(255, dtype=np.uint8)
+            bright_mask = cast(NDArray[np.uint8], cv2.inRange(gray_u8, lower, upper))
+            (
+                bright_count,
+                bright_labels_raw,
+                bright_stats_raw,
+                _,
+            ) = cv2.connectedComponentsWithStats(
+                bright_mask,
+                connectivity=8,
             )
+            bright_labels = cast(NDArray[np.int32], bright_labels_raw)
+            bright_stats = cast(NDArray[np.int32], bright_stats_raw)
 
-            image_area = gray.shape[0] * gray.shape[1]
+            image_area = gray_u8.shape[0] * gray_u8.shape[1]
             pieces = self._extract_pieces(
                 image=image,
                 labels=bright_labels,

@@ -4,9 +4,9 @@ from mandorlo.features.descriptor import PieceDescriptor, PieceDescriptorExtract
 from mandorlo.features.matcher import MatchCandidate, MatchResult, PieceMatcher
 
 __all__ = [
-	"PieceDescriptor",
-	"PieceDescriptorExtractor",
-	"MatchCandidate",
-	"MatchResult",
-	"PieceMatcher",
+    "PieceDescriptor",
+    "PieceDescriptorExtractor",
+    "MatchCandidate",
+    "MatchResult",
+    "PieceMatcher",
 ]

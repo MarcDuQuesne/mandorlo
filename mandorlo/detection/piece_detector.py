@@ -1,6 +1,7 @@
 """Baseline piece detector for clean high-contrast fixtures."""
 
 from dataclasses import dataclass
+from typing import cast
 
 import cv2
 import numpy as np
@@ -29,10 +30,13 @@ class PieceDetector:
         gray = to_grayscale(image)
 
         # For our clear fixture, piece interiors are bright and separated by dark borders.
-        binary_mask = cv2.inRange(gray, self.bright_threshold_low, 255)
-        count, _, stats, _ = cv2.connectedComponentsWithStats(
+        lower = np.array(self.bright_threshold_low, dtype=np.uint8)
+        upper = np.array(255, dtype=np.uint8)
+        binary_mask = cast(NDArray[np.uint8], cv2.inRange(gray, lower, upper))
+        count, _, stats_raw, _ = cv2.connectedComponentsWithStats(
             binary_mask, connectivity=8
         )
+        stats = cast(NDArray[np.int32], stats_raw)
 
         image_area = gray.shape[0] * gray.shape[1]
         max_area = int(image_area * 0.5)

@@ -1,5 +1,7 @@
 """Basic preprocessing utilities for puzzle images."""
 
+from typing import cast
+
 import cv2
 import numpy as np
 from numpy.typing import NDArray
@@ -11,7 +13,7 @@ def to_grayscale(image: NDArray[np.uint8]) -> NDArray[np.uint8]:
         return image
     if image.ndim != 3:
         raise ValueError("Expected 2D grayscale or 3D BGR image")
-    return cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    return cast(NDArray[np.uint8], cv2.cvtColor(image, cv2.COLOR_BGR2GRAY))
 
 
 def normalize_uint8(image: NDArray[np.uint8]) -> NDArray[np.uint8]:
@@ -21,7 +23,8 @@ def normalize_uint8(image: NDArray[np.uint8]) -> NDArray[np.uint8]:
     if max_val <= min_val:
         return np.zeros_like(image, dtype=np.uint8)
     scaled = (image.astype(np.float32) - min_val) * (255.0 / (max_val - min_val))
-    return np.clip(scaled, 0, 255).astype(np.uint8)
+    out = np.clip(scaled, 0, 255).astype(np.uint8)
+    return cast(NDArray[np.uint8], out)
 
 
 def denoise_gaussian(image: NDArray[np.uint8], ksize: int = 5) -> NDArray[np.uint8]:
@@ -30,4 +33,4 @@ def denoise_gaussian(image: NDArray[np.uint8], ksize: int = 5) -> NDArray[np.uin
         raise ValueError("ksize must be > 0")
     if ksize % 2 == 0:
         raise ValueError("ksize must be odd")
-    return cv2.GaussianBlur(image, (ksize, ksize), sigmaX=0)
+    return cast(NDArray[np.uint8], cv2.GaussianBlur(image, (ksize, ksize), sigmaX=0))

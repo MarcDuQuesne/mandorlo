@@ -52,7 +52,7 @@ repos:
     hooks:
       - id: mypy
         args: ["--ignore-missing-imports", "--check-untyped-defs"]
-        additional_dependencies: ["types-python-slugify", "types-pytz", "types-PyYAML", "types-requests"]
+        additional_dependencies: ["types-python-slugify", "types-pytz", "types-PyYAML", "types-requests", "pytest"]
 
   - repo: https://github.com/pre-commit/mirrors-isort
     rev: v5.10.1

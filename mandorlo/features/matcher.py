@@ -1,8 +1,10 @@
 """Baseline pairwise matcher for puzzle piece descriptors."""
 
 from dataclasses import dataclass
+from typing import cast
 
 import numpy as np
+from numpy.typing import NDArray
 
 from mandorlo.features.descriptor import PieceDescriptor
 
@@ -46,7 +48,11 @@ class PieceMatcher:
     def score_pair(self, a: PieceDescriptor, b: PieceDescriptor) -> MatchCandidate:
         """Score one descriptor pair using shape and Hu similarity."""
         # Scalar shape distance based on relative differences.
-        area_ratio = min(a.area, b.area) / max(a.area, b.area) if max(a.area, b.area) > 0 else 0.0
+        area_ratio = (
+            min(a.area, b.area) / max(a.area, b.area)
+            if max(a.area, b.area) > 0
+            else 0.0
+        )
         d_area = 1.0 - area_ratio
 
         peri_ratio = (
@@ -81,7 +87,9 @@ class PieceMatcher:
     def match(self, descriptors: list[PieceDescriptor]) -> MatchResult:
         """Compute directional top-k match candidates per piece."""
         sorted_desc = sorted(descriptors, key=lambda d: d.piece_id)
-        by_piece: dict[int, list[MatchCandidate]] = {d.piece_id: [] for d in sorted_desc}
+        by_piece: dict[int, list[MatchCandidate]] = {
+            d.piece_id: [] for d in sorted_desc
+        }
         candidates: list[MatchCandidate] = []
 
         for i, a in enumerate(sorted_desc):
@@ -100,6 +108,9 @@ class PieceMatcher:
         return MatchResult(candidates=candidates, by_piece=by_piece)
 
     @staticmethod
-    def _hu_log_transform(hu: np.ndarray, eps: float = 1e-12) -> np.ndarray:
-        hu = np.asarray(hu, dtype=np.float64)
-        return np.sign(hu) * np.log10(np.maximum(np.abs(hu), eps))
+    def _hu_log_transform(
+        hu: NDArray[np.float64], eps: float = 1e-12
+    ) -> NDArray[np.float64]:
+        hu_arr = np.asarray(hu, dtype=np.float64)
+        transformed = np.sign(hu_arr) * np.log10(np.maximum(np.abs(hu_arr), eps))
+        return cast(NDArray[np.float64], transformed)

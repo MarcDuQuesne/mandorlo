@@ -1,20 +1,26 @@
 """Unit tests for piece feature descriptors."""
 
+from pathlib import Path
+from typing import cast
+
 import cv2
 import numpy as np
-
-from mandorlo.segmentation.piece_segmenter import PieceSegmenter
+from numpy.typing import NDArray
 
 # Descriptor imports intentionally drive TDD implementation.
 from mandorlo.features.descriptor import PieceDescriptorExtractor
+from mandorlo.segmentation.piece_segmenter import PieceSegmenter
 
 
-def test_extract_single_piece_descriptor_has_expected_fields(image_2x3_path) -> None:
+def test_extract_single_piece_descriptor_has_expected_fields(
+    image_2x3_path: Path,
+) -> None:
     image = cv2.imread(str(image_2x3_path), cv2.IMREAD_COLOR)
     assert image is not None
+    image_u8 = cast(NDArray[np.uint8], image)
 
     segmenter = PieceSegmenter(min_area=500)
-    segmented = segmenter.segment(image)
+    segmented = segmenter.segment(image_u8)
     assert len(segmented.pieces) == 6
 
     extractor = PieceDescriptorExtractor()
@@ -28,7 +34,9 @@ def test_extract_single_piece_descriptor_has_expected_fields(image_2x3_path) -> 
     assert np.isfinite(descriptor.hu_moments).all()
 
 
-def test_describe_pieces_returns_descriptor_per_piece(image_2x3_bgr) -> None:
+def test_describe_pieces_returns_descriptor_per_piece(
+    image_2x3_bgr: NDArray[np.uint8],
+) -> None:
     segmenter = PieceSegmenter(min_area=500)
     segmented = segmenter.segment(image_2x3_bgr)
 
@@ -39,7 +47,9 @@ def test_describe_pieces_returns_descriptor_per_piece(image_2x3_bgr) -> None:
     assert {d.piece_id for d in descriptors} == {p.id for p in segmented.pieces}
 
 
-def test_descriptor_output_is_deterministic_on_same_piece(image_2x3_bgr) -> None:
+def test_descriptor_output_is_deterministic_on_same_piece(
+    image_2x3_bgr: NDArray[np.uint8],
+) -> None:
     segmenter = PieceSegmenter(min_area=500)
     segmented = segmenter.segment(image_2x3_bgr)
     piece = segmented.pieces[0]
