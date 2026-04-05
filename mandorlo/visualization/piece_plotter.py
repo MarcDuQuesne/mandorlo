@@ -52,8 +52,8 @@ class PiecePlotter:
 
             if show_corners and piece.corners is not None:
                 for corner_idx, (cx, cy) in enumerate(piece.corners):
-                    cv2.circle(canvas, (int(cx), int(cy)), 5, (255, 255, 255), -1)
-                    cv2.circle(canvas, (int(cx), int(cy)), 2, color_rgb, -1)
+                    cv2.circle(canvas, (int(cx), int(cy)), 10, (0, 0, 0), 5)
+                    cv2.circle(canvas, (int(cx), int(cy)), 10, color_rgb, -1)
                     if show_corner_indices:
                         cv2.putText(
                             canvas,

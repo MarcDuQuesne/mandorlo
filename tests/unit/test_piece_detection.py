@@ -126,3 +126,100 @@ def test_detector_generated_square_corners_match_expected_coordinates(
         dtype=np.int32,
     )
     np.testing.assert_array_equal(piece.corners, expected_corners)
+
+
+def test_detector_angle_based_corner_detection(
+    image_2x3_bgr: NDArray[np.uint8],
+) -> None:
+    """Test angle-based corner detection method."""
+    detector = PieceDetector(
+        min_area=500,
+        corner_method="angle",
+        corner_kwargs={"k": 5, "angle_threshold": 60.0},
+    )
+    result = detector.detect(image_2x3_bgr)
+
+    assert len(result.pieces) == 6
+    for piece in result.pieces:
+        assert piece.corners is not None
+        assert piece.corners.shape == (4, 2)
+        assert piece.corners.dtype == np.int32
+
+
+def test_detector_angle_based_with_smoothing(
+    image_2x3_bgr: NDArray[np.uint8],
+) -> None:
+    """Test angle-based corner detection with contour smoothing."""
+    detector = PieceDetector(
+        min_area=500,
+        corner_method="angle",
+        corner_kwargs={"k": 5, "angle_threshold": 60.0, "smooth_window": 3},
+    )
+    result = detector.detect(image_2x3_bgr)
+
+    assert len(result.pieces) == 6
+    for piece in result.pieces:
+        assert piece.corners is not None
+        assert piece.corners.shape == (4, 2)
+
+
+def test_detector_approx_poly_corner_detection(
+    image_2x3_bgr: NDArray[np.uint8],
+) -> None:
+    """Test polygon approximation corner detection method."""
+    detector = PieceDetector(
+        min_area=500,
+        corner_method="approx",
+        corner_kwargs={"eps_ratio": 0.02},
+    )
+    result = detector.detect(image_2x3_bgr)
+
+    assert len(result.pieces) == 6
+    for piece in result.pieces:
+        assert piece.corners is not None
+        assert piece.corners.shape == (4, 2)
+        assert piece.corners.dtype == np.int32
+
+
+def test_detector_approx_poly_with_different_epsilon(
+    image_2x3_bgr: NDArray[np.uint8],
+) -> None:
+    """Test polygon approximation with different epsilon values."""
+    for eps_ratio in [0.01, 0.02, 0.05]:
+        detector = PieceDetector(
+            min_area=500,
+            corner_method="approx",
+            corner_kwargs={"eps_ratio": eps_ratio},
+        )
+        result = detector.detect(image_2x3_bgr)
+        assert len(result.pieces) == 6
+
+
+def test_corner_methods_return_same_count(
+    image_2x3_bgr: NDArray[np.uint8],
+) -> None:
+    """Verify all corner detection methods return 4 corners per piece."""
+    methods = [
+        ("angle", {"k": 5, "angle_threshold": 60.0}),
+        ("approx", {"eps_ratio": 0.02}),
+    ]
+
+    results = []
+    for method, kwargs in methods:
+        detector = PieceDetector(
+            min_area=500,
+            corner_method=method,
+            corner_kwargs=kwargs,
+        )
+        result = detector.detect(image_2x3_bgr)
+        results.append((method, result))
+
+    # All methods should detect 6 pieces with 4 corners each
+    for method, result in results:
+        assert len(result.pieces) == 6, f"Method {method} detected wrong piece count"
+        for piece in result.pieces:
+            assert piece.corners is not None
+            assert piece.corners.shape == (
+                4,
+                2,
+            ), f"Method {method} returned wrong corner shape"
