@@ -12,7 +12,7 @@ from numpy.typing import NDArray
 @pytest.fixture
 def image_2x3_path() -> Path:
     """Path to the simple 2x3 fixture image with 6 visible pieces."""
-    return Path(__file__).resolve().parent / "2x3.png"
+    return Path(__file__).resolve().parent / "images" / "2x3.png"
 
 
 @pytest.fixture
