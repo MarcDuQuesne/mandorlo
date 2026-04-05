@@ -5,7 +5,7 @@ import sys
 
 def main() -> int:
     """Main CLI entry point.
-    
+
     Returns:
         int: Exit code (0 for success, 1 for error)
     """

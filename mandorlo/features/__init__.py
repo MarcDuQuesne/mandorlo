@@ -1,3 +1,12 @@
 """Feature extraction and matching module."""
 
-__all__ = ["descriptor", "matcher"]
+from mandorlo.features.descriptor import PieceDescriptor, PieceDescriptorExtractor
+from mandorlo.features.matcher import MatchCandidate, MatchResult, PieceMatcher
+
+__all__ = [
+	"PieceDescriptor",
+	"PieceDescriptorExtractor",
+	"MatchCandidate",
+	"MatchResult",
+	"PieceMatcher",
+]

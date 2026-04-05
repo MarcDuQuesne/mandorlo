@@ -7,7 +7,6 @@ import pytest
 
 from mandorlo.segmentation.piece_segmenter import PieceSegmenter
 
-
 FIXTURE_2X3 = Path(__file__).resolve().parents[1] / "2x3.png"
 
 

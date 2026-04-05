@@ -1,3 +1,5 @@
 """Piece detection module."""
 
-__all__ = ["piece_detector"]
+from mandorlo.detection.piece_detector import DetectionResult, PieceDetector
+
+__all__ = ["PieceDetector", "DetectionResult"]

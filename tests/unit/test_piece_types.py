@@ -23,7 +23,9 @@ def test_piece_defaults_and_repr() -> None:
 
 
 def test_edge_match_repr_contains_ids_and_confidence() -> None:
-    match = EdgeMatch(piece_a_id=0, piece_b_id=2, edge_a="right", edge_b="left", confidence=0.875)
+    match = EdgeMatch(
+        piece_a_id=0, piece_b_id=2, edge_a="right", edge_b="left", confidence=0.875
+    )
 
     text = repr(match)
     assert "piece_0.right" in text
@@ -42,9 +44,13 @@ def test_placement_repr_is_human_readable() -> None:
 def test_solved_puzzle_repr_counts_pieces_and_matches() -> None:
     piece = Piece(id=0, contour=_sample_contour(), image_crop=_sample_crop())
     placement = Placement(piece_id=0, x=0.0, y=0.0, rotation_deg=0)
-    match = EdgeMatch(piece_a_id=0, piece_b_id=1, edge_a="top", edge_b="bottom", confidence=0.5)
+    match = EdgeMatch(
+        piece_a_id=0, piece_b_id=1, edge_a="top", edge_b="bottom", confidence=0.5
+    )
 
-    solved = SolvedPuzzle(pieces={0: piece}, placements={0: placement}, edge_matches=[match])
+    solved = SolvedPuzzle(
+        pieces={0: piece}, placements={0: placement}, edge_matches=[match]
+    )
 
     text = repr(solved)
     assert "pieces=1" in text

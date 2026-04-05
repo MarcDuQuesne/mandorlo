@@ -42,15 +42,19 @@ class PieceSegmenter:
         gray = image if image.ndim == 2 else cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
         # Strategy 1: foreground extraction from dark pixels.
         _, binary_mask = cv2.threshold(gray, self.threshold, 255, cv2.THRESH_BINARY_INV)
-        count, labels, stats, _ = cv2.connectedComponentsWithStats(binary_mask, connectivity=8)
+        count, labels, stats, _ = cv2.connectedComponentsWithStats(
+            binary_mask, connectivity=8
+        )
         pieces = self._extract_pieces(image=image, labels=labels, stats=stats)
 
         # Strategy 2 fallback: detect bright piece interiors separated by dark borders.
         if len(pieces) <= 1:
             bright_mask = cv2.inRange(gray, self.bright_threshold_low, 255)
-            bright_count, bright_labels, bright_stats, _ = cv2.connectedComponentsWithStats(
-                bright_mask,
-                connectivity=8,
+            bright_count, bright_labels, bright_stats, _ = (
+                cv2.connectedComponentsWithStats(
+                    bright_mask,
+                    connectivity=8,
+                )
             )
 
             image_area = gray.shape[0] * gray.shape[1]
@@ -89,7 +93,9 @@ class PieceSegmenter:
             component = np.zeros(labels.shape, dtype=np.uint8)
             component[labels == label] = 255
 
-            contours, _ = cv2.findContours(component, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+            contours, _ = cv2.findContours(
+                component, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
+            )
             if not contours:
                 continue
 
