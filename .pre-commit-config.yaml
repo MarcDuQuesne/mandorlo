@@ -61,3 +61,18 @@ repos:
     rev: 1.20.0
     hooks:
       - id: blacken-docs
+
+  - repo: https://github.com/kynan/nbstripout
+    rev: 0.8.1
+    hooks:
+      - id: nbstripout
+        files: \.ipynb$
+
+  - repo: https://github.com/nbQA-dev/nbQA
+    rev: 1.9.1
+    hooks:
+      - id: nbqa-ruff
+        args: ["--fix", "--config=pyproject.toml"]
+        additional_dependencies: [ruff==0.15.9]
+      - id: nbqa-black
+        additional_dependencies: [black==26.3.1]
