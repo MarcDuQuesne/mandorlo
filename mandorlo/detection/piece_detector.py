@@ -27,6 +27,27 @@ class PieceDetector:
         self.min_area = min_area
         self.bright_threshold_low = bright_threshold_low
 
+    @staticmethod
+    def _order_corners_clockwise(corners: NDArray[np.int32]) -> NDArray[np.int32]:
+        """Order corners as top-left, top-right, bottom-right, bottom-left."""
+        pts = corners.astype(np.float32)
+        sums = pts.sum(axis=1)
+        diffs = np.diff(pts, axis=1).reshape(-1)
+
+        ordered = np.zeros((4, 2), dtype=np.int32)
+        ordered[0] = corners[int(np.argmin(sums))]
+        ordered[2] = corners[int(np.argmax(sums))]
+        ordered[1] = corners[int(np.argmin(diffs))]
+        ordered[3] = corners[int(np.argmax(diffs))]
+        return ordered
+
+    def _compute_piece_corners(self, contour: NDArray[np.int32]) -> NDArray[np.int32]:
+        """Approximate piece corners with a minimum-area bounding rectangle."""
+        rect = cv2.minAreaRect(contour)
+        box = cv2.boxPoints(rect)
+        corners = np.round(box).astype(np.int32)
+        return self._order_corners_clockwise(corners)
+
     def detect(self, image: NDArray[np.uint8]) -> DetectionResult:
         """Detect piece candidate bounding boxes from input image."""
         gray = to_grayscale(image)
@@ -64,12 +85,14 @@ class PieceDetector:
                 continue
 
             contour = max(contours, key=cv2.contourArea).astype(np.int32)
+            corners = self._compute_piece_corners(contour)
             crop = image[y : y + h, x : x + w].copy()
             piece = Piece(
                 id=-1,
                 contour=contour,
                 image_crop=crop,
                 bounding_box=(x, y, w, h),
+                corners=corners,
             )
             candidates.append(((x, y, w, h), piece))
 

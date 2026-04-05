@@ -50,6 +50,22 @@ def test_detector_returns_piece_contours(image_2x3_bgr: NDArray[np.uint8]) -> No
         assert piece.contour.shape[2] == 2
 
 
+def test_detector_returns_piece_corners(image_2x3_bgr: NDArray[np.uint8]) -> None:
+    detector = PieceDetector(min_area=500)
+    result = detector.detect(image_2x3_bgr)
+
+    height, width = image_2x3_bgr.shape[:2]
+    for piece in result.pieces:
+        assert piece.corners is not None
+        corners = piece.corners
+        assert corners.shape == (4, 2)
+        assert corners.dtype == np.int32
+        assert np.all(corners[:, 0] >= 0)
+        assert np.all(corners[:, 1] >= 0)
+        assert np.all(corners[:, 0] < width)
+        assert np.all(corners[:, 1] < height)
+
+
 def test_detector_finds_12_pieces_in_not_unique_fixture(
     image_not_unique_path: Path,
 ) -> None:

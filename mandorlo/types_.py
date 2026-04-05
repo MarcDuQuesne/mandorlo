@@ -16,6 +16,7 @@ class Piece:
     image_crop: NDArray[np.uint8]
     edge_descriptors: Dict[str, NDArray[np.float32]] = field(default_factory=dict)
     bounding_box: tuple[int, int, int, int] = (0, 0, 0, 0)  # x, y, w, h
+    corners: NDArray[np.int32] | None = None  # shape (4, 2), clockwise from top-left
     rotation_deg: float = 0.0
 
     def __repr__(self) -> str:
