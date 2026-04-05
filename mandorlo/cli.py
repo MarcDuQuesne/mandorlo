@@ -9,6 +9,7 @@ import cv2
 import numpy as np
 from numpy.typing import NDArray
 
+from mandorlo.data import PieceReplotConfig, PieceReplotGenerator
 from mandorlo.detection.piece_detector import PieceDetector
 
 
@@ -31,6 +32,45 @@ def _build_parser() -> argparse.ArgumentParser:
         default=170,
         help="Lower grayscale threshold for bright-piece detection (default: 170)",
     )
+    parser.add_argument(
+        "--generate-replot",
+        action="store_true",
+        help="Generate a randomized non-overlapping replot image from detected pieces",
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        help="Output path for generated replot image (required with --generate-replot)",
+    )
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=None,
+        help="Random seed used for replot generation",
+    )
+    parser.add_argument(
+        "--max-rotation-deg",
+        type=float,
+        default=15.0,
+        help="Maximum absolute random rotation in degrees (default: 15.0)",
+    )
+    parser.add_argument(
+        "--max-translate-px",
+        type=int,
+        default=40,
+        help="Maximum absolute random translation in pixels (default: 40)",
+    )
+    parser.add_argument(
+        "--canvas-scale",
+        type=float,
+        default=1.6,
+        help="Output canvas scale relative to input image (default: 1.6)",
+    )
+    parser.add_argument(
+        "--background-white",
+        action="store_true",
+        help="Use a white background for generated replot output (default: black)",
+    )
     return parser
 
 
@@ -44,6 +84,14 @@ def _load_image(image_path: Path) -> NDArray[np.uint8]:
         raise ValueError(f"Image is not readable: {image_path}")
 
     return image
+
+
+def _save_image(image_path: Path, image: NDArray[np.uint8]) -> None:
+    """Save an image to disk, creating parent directories when needed."""
+    image_path.parent.mkdir(parents=True, exist_ok=True)
+    success = cv2.imwrite(str(image_path), image)
+    if not success:
+        raise ValueError(f"Could not write image: {image_path}")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -61,15 +109,44 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.bright_threshold_low < 0 or args.bright_threshold_low > 255:
         print("error: --bright-threshold-low must be in [0, 255]", file=sys.stderr)
         return 1
+    if args.max_translate_px < 0:
+        print("error: --max-translate-px must be >= 0", file=sys.stderr)
+        return 1
+    if args.canvas_scale < 1.0:
+        print("error: --canvas-scale must be >= 1.0", file=sys.stderr)
+        return 1
+    if args.generate_replot and args.output is None:
+        print("error: --output is required with --generate-replot", file=sys.stderr)
+        return 1
 
     try:
         image = _load_image(args.image)
+
+        if args.generate_replot:
+            config = PieceReplotConfig(
+                min_area=args.min_area,
+                bright_threshold_low=args.bright_threshold_low,
+                max_rotation_deg=args.max_rotation_deg,
+                max_translate_px=args.max_translate_px,
+                seed=args.seed,
+                background_white=args.background_white,
+                canvas_scale=args.canvas_scale,
+            )
+            replot = PieceReplotGenerator().generate(image, config)
+            assert args.output is not None
+            _save_image(args.output, replot.image)
+
+            print(f"image={args.image}")
+            print(f"output={args.output}")
+            print(f"generated_pieces={len(replot.placed_bounding_boxes)}")
+            return 0
+
         detector = PieceDetector(
             min_area=args.min_area,
             bright_threshold_low=args.bright_threshold_low,
         )
         result = detector.detect(image)
-    except (FileNotFoundError, ValueError) as exc:
+    except (FileNotFoundError, ValueError, RuntimeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
