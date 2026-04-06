@@ -20,7 +20,7 @@ class PiecePlotter:
         show_contours: bool = True,
         show_corners: bool = True,
         show_corner_indices: bool = True,
-        show_bounding_boxes: bool = True,
+        show_bounding_boxes: bool = False,
     ) -> NDArray[np.uint8]:
         """Render a visualization overlay for detected pieces.
 

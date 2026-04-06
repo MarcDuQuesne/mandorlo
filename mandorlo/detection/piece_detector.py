@@ -254,7 +254,7 @@ class PieceDetector:
             component = np.zeros(labels.shape, dtype=np.uint8)
             component[labels == label] = 255
             contours, _ = cv2.findContours(
-                component, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
+                component, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE
             )
             if not contours:
                 continue

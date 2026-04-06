@@ -59,6 +59,23 @@ def image_generated_square_gray(image_generated_square_path: Path) -> NDArray[np
 
 
 @pytest.fixture
+def image_3_keys_1_hole_path() -> Path:
+    """Path to the 3-keys-1-hole fixture image."""
+    return Path(__file__).resolve().parent / "images" / "3_keys_1_hole.png"
+
+
+@pytest.fixture
+def image_3_keys_1_hole_bgr(image_3_keys_1_hole_path: Path) -> NDArray[np.uint8]:
+    """Load the 3-keys-1-hole fixture as a BGR image (OpenCV default)."""
+    image = cv2.imread(str(image_3_keys_1_hole_path), cv2.IMREAD_COLOR)
+    if image is None:
+        raise FileNotFoundError(
+            f"Fixture not found or unreadable: {image_3_keys_1_hole_path}"
+        )
+    return cast(NDArray[np.uint8], image)
+
+
+@pytest.fixture
 def simple_10_piece_puzzle() -> dict[str, object]:
     """Fixture: A simple 10-piece synthetic puzzle.
 
