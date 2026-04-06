@@ -10,6 +10,7 @@ from mandorlo.puzzle import (
     PuzzleGeometry,
     PuzzleGrid,
 )
+from mandorlo.types_ import EdgeType
 
 # ---------------------------------------------------------------------------
 # PuzzleGeometry
@@ -257,6 +258,32 @@ class TestPositionConstraints:
         )
         assert c.required_flat_count == 2
 
+    def test_interlocking_constraint_satisfied_when_type_matches(self) -> None:
+        c = PositionConstraints(
+            position=GridPosition(1, 1),
+            role=PositionRole.INTERIOR,
+            required_flat_sides=(),
+            required_interlocking_sides={"left": EdgeType.INWARD},
+        )
+        assert c.is_satisfied_by(set(), {"left": EdgeType.INWARD}) is True
+
+    def test_interlocking_constraint_not_satisfied_when_wrong_type(self) -> None:
+        c = PositionConstraints(
+            position=GridPosition(1, 1),
+            role=PositionRole.INTERIOR,
+            required_flat_sides=(),
+            required_interlocking_sides={"left": EdgeType.INWARD},
+        )
+        assert c.is_satisfied_by(set(), {"left": EdgeType.OUTWARD}) is False
+
+    def test_no_interlocking_constraints_by_default(self) -> None:
+        c = PositionConstraints(
+            position=GridPosition(1, 1),
+            role=PositionRole.INTERIOR,
+            required_flat_sides=(),
+        )
+        assert c.required_interlocking_sides == {}
+
 
 # ---------------------------------------------------------------------------
 # Puzzle
@@ -309,3 +336,120 @@ class TestPuzzle:
         assert len(corners) == 4
         assert len(edges) == 2  # top-middle and bottom-middle only
         assert len(interior) == 0  # 2-row grid has no interior
+
+
+# ---------------------------------------------------------------------------
+# Neighbor (interlocking) constraints via PuzzleGrid
+# ---------------------------------------------------------------------------
+
+
+class TestNeighborConstraints:
+    """Verify that placing a piece with known edge types generates correct
+    interlocking constraints for its unoccupied neighbors."""
+
+    _SIDES = ("top", "right", "bottom", "left")
+    _OPPOSITE = {"top": "bottom", "bottom": "top", "left": "right", "right": "left"}
+
+    def _make_edge_types(self, **kwargs: EdgeType) -> dict[str, EdgeType]:
+        """Build a full edge-type dict, defaulting unknown sides to FLAT."""
+        return {s: kwargs.get(s, EdgeType.FLAT) for s in self._SIDES}
+
+    # -- PuzzleGrid stores edge types -----------------------------------------
+
+    def test_grid_stores_edge_types_on_place(self) -> None:
+        grid = PuzzleGrid(PuzzleGeometry(rows=3, cols=3))
+        et = self._make_edge_types(right=EdgeType.OUTWARD, bottom=EdgeType.INWARD)
+        grid.place(GridPosition(1, 1), piece_id=0, edge_types=et)
+        assert grid.edge_types_at(GridPosition(1, 1)) == et
+
+    def test_edge_types_absent_before_place(self) -> None:
+        grid = PuzzleGrid(PuzzleGeometry(rows=3, cols=3))
+        assert grid.edge_types_at(GridPosition(0, 0)) is None
+
+    def test_edge_types_cleared_on_remove(self) -> None:
+        grid = PuzzleGrid(PuzzleGeometry(rows=3, cols=3))
+        et = self._make_edge_types(right=EdgeType.OUTWARD)
+        grid.place(GridPosition(0, 0), piece_id=5, edge_types=et)
+        grid.remove(GridPosition(0, 0))
+        assert grid.edge_types_at(GridPosition(0, 0)) is None
+
+    # -- neighbor_constraints -------------------------------------------------
+
+    def test_no_constraints_when_neighbors_unknown(self) -> None:
+        grid = PuzzleGrid(PuzzleGeometry(rows=3, cols=3))
+        assert grid.neighbor_constraints(GridPosition(1, 1)) == {}
+
+    def test_outward_neighbor_right_requires_inward_left(self) -> None:
+        # Place piece at (1,1) with OUTWARD right edge.
+        # The piece at (1,2) must have INWARD left.
+        grid = PuzzleGrid(PuzzleGeometry(rows=3, cols=3))
+        et = self._make_edge_types(right=EdgeType.OUTWARD)
+        grid.place(GridPosition(1, 1), piece_id=0, edge_types=et)
+
+        nc = grid.neighbor_constraints(GridPosition(1, 2))
+        assert nc == {"left": EdgeType.INWARD}
+
+    def test_inward_neighbor_top_requires_outward_bottom(self) -> None:
+        # Place piece at (2,0) with INWARD top edge.
+        # The piece at (1,0) above must have OUTWARD bottom.
+        grid = PuzzleGrid(PuzzleGeometry(rows=3, cols=3))
+        et = self._make_edge_types(top=EdgeType.INWARD)
+        grid.place(GridPosition(2, 0), piece_id=1, edge_types=et)
+
+        nc = grid.neighbor_constraints(GridPosition(1, 0))
+        assert nc == {"bottom": EdgeType.OUTWARD}
+
+    def test_flat_neighbor_does_not_produce_interlocking_constraint(self) -> None:
+        # FLAT edges on a neighbor are border edges; they don't cause an
+        # interlocking requirement on the opposite side.
+        grid = PuzzleGrid(PuzzleGeometry(rows=3, cols=3))
+        et = self._make_edge_types(right=EdgeType.FLAT)
+        grid.place(GridPosition(1, 1), piece_id=0, edge_types=et)
+
+        nc = grid.neighbor_constraints(GridPosition(1, 2))
+        assert "left" not in nc
+
+    def test_multiple_neighbors_combined(self) -> None:
+        # Place two pieces; confirm both constraints appear for the target.
+        grid = PuzzleGrid(PuzzleGeometry(rows=3, cols=3))
+        grid.place(
+            GridPosition(1, 0),
+            piece_id=0,
+            edge_types=self._make_edge_types(right=EdgeType.OUTWARD),
+        )
+        grid.place(
+            GridPosition(0, 1),
+            piece_id=1,
+            edge_types=self._make_edge_types(bottom=EdgeType.INWARD),
+        )
+        nc = grid.neighbor_constraints(GridPosition(1, 1))
+        assert nc["left"] == EdgeType.INWARD
+        assert nc["top"] == EdgeType.OUTWARD
+
+    # -- Puzzle.constraints_for includes neighbor constraints -----------------
+
+    def test_puzzle_constraints_include_neighbor_interlocking(self) -> None:
+        puzzle = Puzzle(PuzzleGeometry(rows=3, cols=3))
+        assert puzzle.grid is not None
+        puzzle.grid.place(
+            GridPosition(1, 1),
+            piece_id=0,
+            edge_types=self._make_edge_types(right=EdgeType.OUTWARD),
+        )
+        c = puzzle.constraints_for(GridPosition(1, 2))
+        assert c.required_interlocking_sides == {"left": EdgeType.INWARD}
+
+    def test_is_satisfied_by_checks_both_flat_and_interlocking(self) -> None:
+        puzzle = Puzzle(PuzzleGeometry(rows=3, cols=3))
+        assert puzzle.grid is not None
+        # Place a piece at (0,1): OUTWARD bottom neighbor, so (1,1) needs INWARD top.
+        puzzle.grid.place(
+            GridPosition(0, 1),
+            piece_id=0,
+            edge_types=self._make_edge_types(bottom=EdgeType.OUTWARD),
+        )
+        c = puzzle.constraints_for(GridPosition(1, 1))
+
+        # Satisfies interlocking only — no flat required (interior in 3x3)
+        assert c.is_satisfied_by(set(), {"top": EdgeType.INWARD}) is True
+        assert c.is_satisfied_by(set(), {"top": EdgeType.OUTWARD}) is False
