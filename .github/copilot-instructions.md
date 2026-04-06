@@ -4,6 +4,7 @@
 
 - Primary language is Python.
 - Use `uv` for environment management, dependency installation, and command execution.
+- Use `black` for code formatting and `ruff` for linting; configure them to run on save in your editor.
 
 Use test-driven development for all non-trivial changes:
 
