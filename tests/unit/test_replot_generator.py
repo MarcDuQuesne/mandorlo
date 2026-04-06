@@ -1,5 +1,6 @@
 """Unit tests for randomized piece replot generation."""
 
+import cv2
 import numpy as np
 import pytest
 from numpy.typing import NDArray
@@ -70,9 +71,23 @@ def test_replot_output_still_detects_same_piece_count(
         image_2x3_bgr,
         PieceReplotConfig(seed=1, canvas_scale=1.6),
     )
-    result = detector.detect(output.image)
+    result = detector.detect(cv2.bitwise_not(output.image))
 
     assert len(result.pieces) == 6
+
+
+def test_replot_output_defaults_to_black_pieces_on_white_background(
+    image_2x3_bgr: NDArray[np.uint8],
+) -> None:
+    generator = PieceReplotGenerator()
+
+    output = generator.generate(
+        image_2x3_bgr,
+        PieceReplotConfig(seed=3, canvas_scale=1.6),
+    )
+
+    assert np.min(output.image) == 0
+    assert np.max(output.image) == 255
 
 
 def test_replot_generator_validates_overlap_tolerance(

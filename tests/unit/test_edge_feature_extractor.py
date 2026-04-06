@@ -31,6 +31,28 @@ def test_square_outline_all_four_edges_are_flat(
         ), f"Expected FLAT on {name} edge, got {edges[name].edge_type}"
 
 
+def test_square_outline_3_keys_1_hole(
+    image_3_keys_1_hole_bgr: NDArray[np.uint8],
+) -> None:
+    """A perfect square contour must produce FLAT on every edge."""
+
+    detector = PieceDetector(min_area=100)
+    detection_result = detector.detect(image_3_keys_1_hole_bgr)
+
+    assert (
+        len(detection_result.pieces) == 1
+    ), f"Expected exactly one piece detected, got {len(detection_result.pieces)}"
+
+    piece = detection_result.pieces[0]
+    extractor = EdgeFeatureExtractor()
+    edges = extractor.extract_all_edges(piece)
+
+    for name in ["top", "right", "bottom", "left"]:
+        assert (
+            edges[name].edge_type == EdgeType.FLAT
+        ), f"Expected FLAT on {name} edge, got {edges[name].edge_type}"
+
+
 # def test_extract_all_edges_returns_four_named_entries() -> None:
 #     piece = _make_square_piece()
 #     extractor = EdgeFeatureExtractor()

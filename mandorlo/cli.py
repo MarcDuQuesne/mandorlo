@@ -69,7 +69,13 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--background-white",
         action="store_true",
-        help="Use a white background for generated replot output (default: black)",
+        default=True,
+        help="Use a white background for generated replot output (default: white)",
+    )
+    parser.add_argument(
+        "--background-black",
+        action="store_true",
+        help="Use a black background for generated replot output",
     )
     parser.add_argument(
         "--overlap-tolerance",
@@ -138,7 +144,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 max_rotation_deg=args.max_rotation_deg,
                 max_translate_px=args.max_translate_px,
                 seed=args.seed,
-                background_white=args.background_white,
+                background_white=args.background_white and (not args.background_black),
                 canvas_scale=args.canvas_scale,
                 overlap_tolerance=args.overlap_tolerance,
             )

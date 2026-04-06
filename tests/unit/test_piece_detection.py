@@ -8,7 +8,6 @@ import numpy as np
 from numpy.typing import NDArray
 
 from mandorlo.detection.piece_detector import PieceDetector
-from mandorlo.image.preprocessing import to_grayscale
 
 
 def test_detector_finds_6_pieces_in_2x3_fixture(image_2x3_path: Path) -> None:
@@ -72,28 +71,20 @@ def test_detector_finds_12_pieces_in_not_unique_fixture(
     image = cv2.imread(str(image_not_unique_path), cv2.IMREAD_COLOR)
     assert image is not None
     image_u8 = cast(NDArray[np.uint8], image)
-    # Detector expects bright foreground pieces; invert this dark-piece fixture.
-    image_for_detection = cast(
-        NDArray[np.uint8], cv2.bitwise_not(to_grayscale(image_u8))
-    )
 
     detector = PieceDetector(min_area=500)
-    result = detector.detect(image_for_detection)
+    result = detector.detect(image_u8)
 
     assert len(result.bounding_boxes) == 12
     assert len(result.pieces) == 12
-    assert result.binary_mask.shape[:2] == image_for_detection.shape[:2]
+    assert result.binary_mask.shape[:2] == image_u8.shape[:2]
 
 
 def test_detector_not_unique_bounding_boxes_are_valid(
     image_not_unique_bgr: NDArray[np.uint8],
 ) -> None:
-    image_for_detection = cast(
-        NDArray[np.uint8], cv2.bitwise_not(to_grayscale(image_not_unique_bgr))
-    )
-
     detector = PieceDetector(min_area=500)
-    result = detector.detect(image_for_detection)
+    result = detector.detect(image_not_unique_bgr)
 
     assert len(result.bounding_boxes) == 12
     assert len(result.pieces) == 12
@@ -102,8 +93,8 @@ def test_detector_not_unique_bounding_boxes_are_valid(
         assert y >= 0
         assert w > 0
         assert h > 0
-        assert x + w <= image_for_detection.shape[1]
-        assert y + h <= image_for_detection.shape[0]
+        assert x + w <= image_not_unique_bgr.shape[1]
+        assert y + h <= image_not_unique_bgr.shape[0]
 
 
 def test_detector_generated_square_corners_match_expected_coordinates(

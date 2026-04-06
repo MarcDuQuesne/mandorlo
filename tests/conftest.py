@@ -44,7 +44,11 @@ def image_not_unique_bgr(image_not_unique_path: Path) -> NDArray[np.uint8]:
 @pytest.fixture
 def image_generated_square_path() -> Path:
     """Path to generated square outline fixture image."""
-    return Path(__file__).resolve().parent / "images" / "generated_square_outline.png"
+    return (
+        Path(__file__).resolve().parent
+        / "images"
+        / "generated_black_square_on_white.png"
+    )
 
 
 @pytest.fixture
