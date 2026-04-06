@@ -1,15 +1,350 @@
 """Visualization helpers for plotting detected puzzle pieces."""
 
+import shutil
+import subprocess
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Optional, cast
+
 import cv2
 import matplotlib.pyplot as plt
 import numpy as np
 from numpy.typing import NDArray
 
 from mandorlo.detection.piece_detector import DetectionResult
+from mandorlo.types_ import Placement, SolvedPuzzle
+
+
+@dataclass(frozen=True)
+class VideoRenderConfig:
+    """Configuration for MP4 rendering via ffmpeg."""
+
+    fps: int = 24
+    duration_seconds: float = 4.0
+    hold_end_seconds: float = 0.5
+    codec: str = "libx264"
+    crf: int = 18
+    preset: str = "medium"
+
+
+class SolutionVideoRenderer:
+    """Render piece-by-piece transition videos from current to solved positions."""
+
+    def __init__(self, plotter: Optional["PiecePlotter"] = None) -> None:
+        self._plotter = plotter or PiecePlotter()
+
+    def build_animation_placements(
+        self,
+        solved: SolvedPuzzle,
+        *,
+        progress: float,
+        order: list[int] | None = None,
+        start_positions: dict[int, tuple[float, float]] | None = None,
+        start_rotations: dict[int, float] | None = None,
+    ) -> dict[int, Placement]:
+        """Interpolate placements at a normalized timeline progress in [0, 1]."""
+        if progress < 0.0 or progress > 1.0:
+            raise ValueError("progress must be in [0.0, 1.0]")
+
+        piece_ids = order or sorted(solved.placements.keys())
+        if not piece_ids:
+            return {}
+
+        starts = start_positions or self._default_start_positions(solved)
+        start_rots = start_rotations or {
+            pid: float(solved.pieces[pid].rotation_deg)
+            for pid in piece_ids
+            if pid in solved.pieces
+        }
+
+        n = len(piece_ids)
+        segment = 1.0 / n
+        interpolated: dict[int, Placement] = {}
+
+        for idx, piece_id in enumerate(piece_ids):
+            target = solved.placements.get(piece_id)
+            if target is None:
+                continue
+
+            sx, sy = starts.get(piece_id, (target.x, target.y))
+            sr = start_rots.get(piece_id, 0.0)
+
+            t_start = idx * segment
+            t_end = t_start + segment
+            local_t = self._normalize_local_progress(progress, t_start, t_end)
+
+            x = sx + ((target.x - sx) * local_t)
+            y = sy + ((target.y - sy) * local_t)
+            rot = sr + ((target.rotation_deg - sr) * local_t)
+
+            interpolated[piece_id] = Placement(
+                piece_id=piece_id,
+                x=x,
+                y=y,
+                rotation_deg=rot,
+            )
+
+        return interpolated
+
+    def render_solution_video(
+        self,
+        image: NDArray[np.uint8],
+        solved: SolvedPuzzle,
+        output_path: str | Path,
+        *,
+        rows: int,
+        cols: int,
+        config: VideoRenderConfig | None = None,
+        draw_piece_ids: bool = True,
+        background_color: tuple[int, int, int] = (255, 255, 255),
+        start_positions: dict[int, tuple[float, float]] | None = None,
+    ) -> Path:
+        """Render an MP4 showing each piece moving to solved placement in order."""
+        cfg = config or VideoRenderConfig()
+        if cfg.fps <= 0:
+            raise ValueError("fps must be > 0")
+        if cfg.duration_seconds <= 0:
+            raise ValueError("duration_seconds must be > 0")
+        if cfg.hold_end_seconds < 0:
+            raise ValueError("hold_end_seconds must be >= 0")
+
+        ffmpeg_bin = shutil.which("ffmpeg")
+        if ffmpeg_bin is None:
+            raise RuntimeError("ffmpeg not found in PATH")
+
+        output = Path(output_path)
+        output.parent.mkdir(parents=True, exist_ok=True)
+
+        frame_count = max(2, int(round(cfg.fps * cfg.duration_seconds)))
+        hold_frames = max(0, int(round(cfg.fps * cfg.hold_end_seconds)))
+        piece_order = sorted(solved.placements.keys())
+
+        with tempfile.TemporaryDirectory(prefix="mandorlo-video-") as tmp_dir:
+            tmp_path = Path(tmp_dir)
+            frame_index = 0
+
+            for i in range(frame_count):
+                progress = i / (frame_count - 1)
+                placements = self.build_animation_placements(
+                    solved,
+                    progress=progress,
+                    order=piece_order,
+                    start_positions=start_positions,
+                )
+                frame_solved = SolvedPuzzle(
+                    pieces=solved.pieces,
+                    placements=placements,
+                    edge_matches=solved.edge_matches,
+                    metadata=solved.metadata,
+                )
+
+                frame_rgb = self._plotter.render_solution_canvas(
+                    image,
+                    frame_solved,
+                    rows=rows,
+                    cols=cols,
+                    draw_piece_ids=draw_piece_ids,
+                    background_color=background_color,
+                )
+                frame_bgr = cv2.cvtColor(frame_rgb, cv2.COLOR_RGB2BGR)
+                frame_file = tmp_path / f"frame_{frame_index:05d}.png"
+                if not cv2.imwrite(str(frame_file), frame_bgr):
+                    raise RuntimeError(f"Could not write frame: {frame_file}")
+                frame_index += 1
+
+            if hold_frames > 0 and frame_index > 0:
+                last_frame = tmp_path / f"frame_{frame_index - 1:05d}.png"
+                last_img = cv2.imread(str(last_frame), cv2.IMREAD_COLOR)
+                if last_img is None:
+                    raise RuntimeError("Could not read last frame for hold segment")
+                for _ in range(hold_frames):
+                    frame_file = tmp_path / f"frame_{frame_index:05d}.png"
+                    if not cv2.imwrite(str(frame_file), last_img):
+                        raise RuntimeError(f"Could not write frame: {frame_file}")
+                    frame_index += 1
+
+            cmd = [
+                ffmpeg_bin,
+                "-y",
+                "-framerate",
+                str(cfg.fps),
+                "-i",
+                str(tmp_path / "frame_%05d.png"),
+                "-vf",
+                "pad=ceil(iw/2)*2:ceil(ih/2)*2",
+                "-c:v",
+                cfg.codec,
+                "-preset",
+                cfg.preset,
+                "-crf",
+                str(cfg.crf),
+                "-pix_fmt",
+                "yuv420p",
+                str(output),
+            ]
+            try:
+                subprocess.run(cmd, check=True, capture_output=True, text=True)
+            except subprocess.CalledProcessError as exc:
+                msg = exc.stderr.strip() if exc.stderr else str(exc)
+                raise RuntimeError(f"ffmpeg failed: {msg}") from exc
+
+        return output
+
+    @staticmethod
+    def _normalize_local_progress(progress: float, t_start: float, t_end: float) -> float:
+        if progress <= t_start:
+            return 0.0
+        if progress >= t_end:
+            return 1.0
+        return (progress - t_start) / (t_end - t_start)
+
+    @staticmethod
+    def _default_start_positions(
+        solved: SolvedPuzzle,
+    ) -> dict[int, tuple[float, float]]:
+        starts: dict[int, tuple[float, float]] = {}
+        for piece_id, piece in solved.pieces.items():
+            x, y, w, h = piece.bounding_box
+            starts[piece_id] = (x + (w / 2.0), y + (h / 2.0))
+        return starts
 
 
 class PiecePlotter:
     """Renders piece detection overlays for notebook and debugging usage."""
+
+    def render_solution_canvas(
+        self,
+        image: NDArray[np.uint8],
+        solved: SolvedPuzzle,
+        *,
+        rows: int,
+        cols: int,
+        draw_piece_ids: bool = True,
+        background_color: tuple[int, int, int] = (255, 255, 255),
+    ) -> NDArray[np.uint8]:
+        """Render a solved puzzle layout on a clean canvas.
+
+        Args:
+            image: Source image that pieces were detected from.
+            solved: SolvedPuzzle with ``pieces`` and ``placements``.
+            rows: Number of grid rows in solution layout.
+            cols: Number of grid columns in solution layout.
+            draw_piece_ids: Whether to draw piece IDs at placement centers.
+            background_color: RGB color for the output canvas.
+
+        Returns:
+            RGB image with piece patches composited at solution positions.
+        """
+        if rows <= 0 or cols <= 0:
+            raise ValueError("rows and cols must be > 0")
+
+        source_rgb = self._to_rgb(image)
+
+        if not solved.pieces or not solved.placements:
+            h, w = source_rgb.shape[:2]
+            return np.full((h, w, 3), background_color, dtype=np.uint8)
+
+        prepared: list[
+            tuple[
+                int,
+                int,
+                int,
+                int,
+                NDArray[np.uint8],
+                NDArray[np.uint8],
+                int,
+            ]
+        ] = []
+        min_left = 10**9
+        min_top = 10**9
+        max_right = -10**9
+        max_bottom = -10**9
+
+        for placement in solved.placements.values():
+            piece = solved.pieces.get(placement.piece_id)
+            if piece is None:
+                continue
+
+            x, y, w, h = piece.bounding_box
+            patch = source_rgb[y : y + h, x : x + w].copy()
+
+            local_contour = piece.contour.copy()
+            local_contour[:, 0, 0] -= x
+            local_contour[:, 0, 1] -= y
+
+            mask = np.zeros((h, w), dtype=np.uint8)
+            cv2.drawContours(mask, [local_contour], -1, 255, thickness=cv2.FILLED)
+
+            rot_patch, rot_mask = self._rotate_patch_with_mask(
+                patch,
+                mask,
+                placement.rotation_deg,
+            )
+
+            cx = int(round(placement.x))
+            cy = int(round(placement.y))
+
+            ph, pw = rot_mask.shape[:2]
+            left = cx - (pw // 2)
+            top = cy - (ph // 2)
+            right = left + pw
+            bottom = top + ph
+
+            min_left = min(min_left, left)
+            min_top = min(min_top, top)
+            max_right = max(max_right, right)
+            max_bottom = max(max_bottom, bottom)
+            prepared.append((left, top, right, bottom, rot_patch, rot_mask, piece.id))
+
+        if not prepared:
+            h, w = source_rgb.shape[:2]
+            return np.full((h, w, 3), background_color, dtype=np.uint8)
+
+        pad = 20
+        canvas_w = (max_right - min_left) + (2 * pad)
+        canvas_h = (max_bottom - min_top) + (2 * pad)
+        canvas = np.full((canvas_h, canvas_w, 3), background_color, dtype=np.uint8)
+
+        for left, top, right, bottom, rot_patch, rot_mask, piece_id in prepared:
+            sx = left - min_left + pad
+            sy = top - min_top + pad
+            ex = right - min_left + pad
+            ey = bottom - min_top + pad
+
+            if sx < 0 or sy < 0 or ex > canvas.shape[1] or ey > canvas.shape[0]:
+                continue
+
+            roi = canvas[sy:ey, sx:ex]
+            m = rot_mask > 0
+            roi[m] = rot_patch[m]
+
+            cx = sx + ((ex - sx) // 2)
+            cy = sy + ((ey - sy) // 2)
+
+            if draw_piece_ids:
+                cv2.putText(
+                    canvas,
+                    str(piece_id),
+                    (cx - 12, cy + 8),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.9,
+                    (255, 255, 255),
+                    4,
+                    cv2.LINE_AA,
+                )
+                cv2.putText(
+                    canvas,
+                    str(piece_id),
+                    (cx - 12, cy + 8),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.9,
+                    (0, 0, 0),
+                    2,
+                    cv2.LINE_AA,
+                )
+
+        return canvas
 
     def render_detection(
         self,
@@ -50,6 +385,37 @@ class PiecePlotter:
             if show_contours:
                 cv2.drawContours(canvas, [piece.contour], -1, color_rgb, 3)
 
+            # Place piece ID at contour centroid; fall back to bounding-box center
+            moments = cv2.moments(piece.contour)
+            if moments["m00"] != 0:
+                cx = int(moments["m10"] / moments["m00"])
+                cy = int(moments["m01"] / moments["m00"])
+            else:
+                x, y, w, h = piece.bounding_box
+                cx = x + (w // 2)
+                cy = y + (h // 2)
+
+            cv2.putText(
+                canvas,
+                str(piece.id),
+                (cx - 12, cy + 8),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                1.0,
+                (255, 255, 255),
+                4,
+                cv2.LINE_AA,
+            )
+            cv2.putText(
+                canvas,
+                str(piece.id),
+                (cx - 12, cy + 8),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                1.0,
+                (0, 0, 0),
+                2,
+                cv2.LINE_AA,
+            )
+
             if show_corners and piece.corners is not None:
                 for corner_idx, (cx, cy) in enumerate(piece.corners):
                     cv2.circle(canvas, (int(cx), int(cy)), 10, (0, 0, 0), 5)
@@ -67,8 +433,9 @@ class PiecePlotter:
                         )
 
         if fill_alpha > 0.0:
-            canvas = cv2.addWeighted(
-                fill_overlay, fill_alpha, canvas, 1 - fill_alpha, 0
+            canvas = cast(
+                NDArray[np.uint8],
+                cv2.addWeighted(fill_overlay, fill_alpha, canvas, 1 - fill_alpha, 0),
             )
 
         if show_bounding_boxes:
@@ -81,7 +448,44 @@ class PiecePlotter:
     def _to_rgb(image: NDArray[np.uint8]) -> NDArray[np.uint8]:
         """Convert grayscale/BGR inputs to RGB."""
         if image.ndim == 2:
-            return cv2.cvtColor(image, cv2.COLOR_GRAY2RGB)
+            return cast(NDArray[np.uint8], cv2.cvtColor(image, cv2.COLOR_GRAY2RGB))
         if image.ndim == 3 and image.shape[2] == 3:
-            return cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+            return cast(NDArray[np.uint8], cv2.cvtColor(image, cv2.COLOR_BGR2RGB))
         raise ValueError("Expected 2D grayscale or 3-channel image")
+
+    @staticmethod
+    def _rotate_patch_with_mask(
+        patch: NDArray[np.uint8],
+        mask: NDArray[np.uint8],
+        angle_deg: float,
+    ) -> tuple[NDArray[np.uint8], NDArray[np.uint8]]:
+        """Rotate patch+mask around center and keep full extents."""
+        h, w = mask.shape
+        center = (w / 2.0, h / 2.0)
+        matrix = cv2.getRotationMatrix2D(center, angle_deg, 1.0)
+
+        cos = abs(matrix[0, 0])
+        sin = abs(matrix[0, 1])
+        new_w = int((h * sin) + (w * cos))
+        new_h = int((h * cos) + (w * sin))
+
+        matrix[0, 2] += (new_w / 2) - center[0]
+        matrix[1, 2] += (new_h / 2) - center[1]
+
+        rot_patch = cv2.warpAffine(
+            patch,
+            matrix,
+            (new_w, new_h),
+            flags=cv2.INTER_LINEAR,
+            borderMode=cv2.BORDER_CONSTANT,
+            borderValue=(0, 0, 0),
+        )
+        rot_mask = cv2.warpAffine(
+            mask,
+            matrix,
+            (new_w, new_h),
+            flags=cv2.INTER_NEAREST,
+            borderMode=cv2.BORDER_CONSTANT,
+            borderValue=0,
+        )
+        return cast(NDArray[np.uint8], rot_patch), cast(NDArray[np.uint8], rot_mask)

@@ -37,6 +37,18 @@ def test_detector_finds_4_pieces_in_2x2_fixture(image_2x2_path: Path) -> None:
     assert result.binary_mask.shape[:2] == image_u8.shape[:2]
 
 
+def test_detector_finds_6_pieces_in_2x3_replot_norot_fixture(
+    image_2x3_replot_norot_bgr: NDArray[np.uint8],
+) -> None:
+    # Replot fixtures are black pieces on white background; invert for detector.
+    detector = PieceDetector(min_area=500)
+    result = detector.detect(cv2.bitwise_not(image_2x3_replot_norot_bgr))
+
+    assert len(result.bounding_boxes) == 6
+    assert len(result.pieces) == 6
+    assert result.binary_mask.shape[:2] == image_2x3_replot_norot_bgr.shape[:2]
+
+
 def test_detector_bounding_boxes_are_valid(image_2x3_bgr: NDArray[np.uint8]) -> None:
     detector = PieceDetector(min_area=500)
     result = detector.detect(image_2x3_bgr)

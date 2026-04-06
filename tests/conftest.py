@@ -16,6 +16,25 @@ def image_2x3_path() -> Path:
 
 
 @pytest.fixture
+def image_2x3_replot_norot_path() -> Path:
+    """Path to the 2x3 replot fixture generated without random rotations."""
+    return Path(__file__).resolve().parent / "images" / "2x3_replot_norot.png"
+
+
+@pytest.fixture
+def image_2x3_replot_norot_bgr(
+    image_2x3_replot_norot_path: Path,
+) -> NDArray[np.uint8]:
+    """Load the 2x3 no-rotation replot fixture as a BGR image."""
+    image = cv2.imread(str(image_2x3_replot_norot_path), cv2.IMREAD_COLOR)
+    if image is None:
+        raise FileNotFoundError(
+            f"Fixture not found or unreadable: {image_2x3_replot_norot_path}"
+        )
+    return cast(NDArray[np.uint8], image)
+
+
+@pytest.fixture
 def image_2x2_path() -> Path:
     """Path to the simple 2x2 fixture image with 4 visible pieces."""
     return Path(__file__).resolve().parent / "images" / "2x2.png"

@@ -152,6 +152,16 @@ class Placement:
             f"rot={self.rotation_deg}°)"
         )
 
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "Placement":
+        """Build a Placement from a dictionary payload."""
+        return cls(
+            piece_id=int(data["piece_id"]),
+            x=float(data["x"]),
+            y=float(data["y"]),
+            rotation_deg=float(data.get("rotation", data.get("rotation_deg", 0.0))),
+        )
+
 
 @dataclass
 class SolvedPuzzle:
@@ -168,3 +178,77 @@ class SolvedPuzzle:
             f"SolvedPuzzle(pieces={len(self.pieces)}, "
             f"matches={len(self.edge_matches)})"
         )
+
+    @classmethod
+    def from_json(
+        cls,
+        data: Dict[str, Any],
+        *,
+        pieces: Dict[int, Piece] | None = None,
+        assembly_id: int | None = None,
+    ) -> "SolvedPuzzle":
+        """Build SolvedPuzzle from JSON-like dict payload.
+
+        Supported payloads:
+        1) Assembly payload:
+           {
+             "assemblies": [
+               {
+                 "assembly_id": 0,
+                 "score": 318.2,
+                 "placements": [
+                   {"piece_id": 12, "x": 0, "y": 0, "rotation": 90}
+                 ]
+               }
+             ]
+           }
+
+        2) Direct payload:
+           {
+             "placements": [ ... ]
+           }
+        """
+        pieces_by_id = pieces or {}
+
+        selected: Dict[str, Any]
+        if "assemblies" in data:
+            assemblies = data.get("assemblies")
+            if not isinstance(assemblies, list) or not assemblies:
+                raise ValueError("'assemblies' must be a non-empty list")
+
+            if assembly_id is None:
+                selected = assemblies[0]
+            else:
+                maybe_selected = next(
+                    (
+                        a
+                        for a in assemblies
+                        if isinstance(a, dict)
+                        and int(a.get("assembly_id", -1)) == assembly_id
+                    ),
+                    None,
+                )
+                if maybe_selected is None:
+                    raise ValueError(f"Assembly id {assembly_id} not found")
+                selected = maybe_selected
+        else:
+            selected = data
+
+        placements_raw = selected.get("placements")
+        if not isinstance(placements_raw, list):
+            raise ValueError("Missing or invalid 'placements' list")
+
+        placements: Dict[int, Placement] = {}
+        for item in placements_raw:
+            if not isinstance(item, dict):
+                raise ValueError("Each placement must be an object")
+            placement = Placement.from_dict(item)
+            placements[placement.piece_id] = placement
+
+        metadata: Dict[str, Any] = {}
+        if "score" in selected:
+            metadata["score"] = float(selected["score"])
+        if "assembly_id" in selected:
+            metadata["assembly_id"] = int(selected["assembly_id"])
+
+        return cls(pieces=pieces_by_id, placements=placements, metadata=metadata)

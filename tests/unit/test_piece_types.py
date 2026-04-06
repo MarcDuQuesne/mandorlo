@@ -1,6 +1,7 @@
 """Unit tests for core piece-related dataclasses."""
 
 import numpy as np
+import pytest
 
 from mandorlo.types_ import EdgeMatch, Piece, Placement, SolvedPuzzle
 
@@ -55,3 +56,34 @@ def test_solved_puzzle_repr_counts_pieces_and_matches() -> None:
     text = repr(solved)
     assert "pieces=1" in text
     assert "matches=1" in text
+
+
+def test_solved_puzzle_from_json_assembly_payload() -> None:
+    piece_12 = Piece(id=12, contour=_sample_contour(), image_crop=_sample_crop())
+    piece_7 = Piece(id=7, contour=_sample_contour(), image_crop=_sample_crop())
+    payload = {
+        "assemblies": [
+            {
+                "assembly_id": 0,
+                "score": 318.2,
+                "placements": [
+                    {"piece_id": 12, "x": 0, "y": 0, "rotation": 90},
+                    {"piece_id": 7, "x": 1, "y": 0, "rotation": 180},
+                ],
+            }
+        ]
+    }
+
+    solved = SolvedPuzzle.from_json(payload, pieces={12: piece_12, 7: piece_7})
+
+    assert len(solved.placements) == 2
+    assert solved.placements[12].x == 0.0
+    assert solved.placements[12].rotation_deg == 90.0
+    assert solved.placements[7].x == 1.0
+    assert solved.metadata["score"] == 318.2
+    assert solved.metadata["assembly_id"] == 0
+
+
+def test_solved_puzzle_from_json_raises_for_missing_placements() -> None:
+    with pytest.raises(ValueError):
+        SolvedPuzzle.from_json({"assemblies": [{"assembly_id": 0}]})
