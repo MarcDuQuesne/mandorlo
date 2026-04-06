@@ -223,3 +223,42 @@ def test_corner_methods_return_same_count(
                 4,
                 2,
             ), f"Method {method} returned wrong corner shape"
+
+
+def test_detected_corners_follow_contour_point_order(
+    image_2x3_bgr: NDArray[np.uint8],
+) -> None:
+    detector = PieceDetector(min_area=500)
+    result = detector.detect(image_2x3_bgr)
+
+    assert len(result.pieces) == 6
+
+    for piece in result.pieces:
+        assert piece.corners is not None
+        contour_pts = piece.contour.reshape(-1, 2).astype(np.float32)
+        corner_pts = piece.corners.astype(np.float32)
+
+        corner_indices: list[int] = []
+        for corner in corner_pts:
+            distances = np.linalg.norm(contour_pts - corner, axis=1)
+            corner_indices.append(int(np.argmin(distances)))
+
+        n = len(contour_pts)
+
+        ascending = [corner_indices[0]]
+        for idx in corner_indices[1:]:
+            value = idx
+            while value <= ascending[-1]:
+                value += n
+            ascending.append(value)
+        asc_ok = bool(np.all(np.diff(ascending) > 0))
+
+        descending = [corner_indices[0]]
+        for idx in corner_indices[1:]:
+            value = idx
+            while value >= descending[-1]:
+                value -= n
+            descending.append(value)
+        desc_ok = bool(np.all(np.diff(descending) < 0))
+
+        assert asc_ok or desc_ok

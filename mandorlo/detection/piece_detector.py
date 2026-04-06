@@ -61,6 +61,46 @@ class PieceDetector:
         else:
             return self._compute_corners_approx_poly(contour, **self.corner_kwargs)
 
+    @staticmethod
+    def _order_corners_by_contour_index(
+        corners: NDArray[np.int32], contour: NDArray[np.int32]
+    ) -> NDArray[np.int32]:
+        """Order corners by nearest contour point index.
+
+        The contour points are assumed to be already ordered along the piece
+        boundary. Each corner is matched to its nearest contour point, and
+        corners are sorted by those indices.
+        """
+        contour_pts = contour.reshape(-1, 2).astype(np.float32)
+        corner_pts = corners.astype(np.int32)
+
+        matched: list[tuple[int, int]] = []
+        used_contour_indices: set[int] = set()
+
+        for corner_idx, corner in enumerate(corner_pts.astype(np.float32)):
+            distances = np.linalg.norm(contour_pts - corner, axis=1)
+            sorted_indices = np.argsort(distances)
+
+            selected = None
+            for contour_idx in sorted_indices:
+                contour_idx_int = int(contour_idx)
+                if contour_idx_int not in used_contour_indices:
+                    selected = contour_idx_int
+                    break
+
+            if selected is None:
+                selected = int(sorted_indices[0])
+
+            used_contour_indices.add(selected)
+            matched.append((corner_idx, selected))
+
+        ordered_corner_indices = [
+            corner_idx for corner_idx, _ in sorted(matched, key=lambda item: item[1])
+        ]
+        ordered = corner_pts[np.array(ordered_corner_indices, dtype=np.int32)]
+
+        return ordered
+
     def _compute_corners_angle_based(
         self,
         contour: NDArray[np.int32],
@@ -207,7 +247,7 @@ class PieceDetector:
         retained: list[int] = []
         min_distance = 10
 
-        for idx, score in sorted_candidates:
+        for idx, _score in sorted_candidates:
             # Check if this corner is far enough from retained corners
             is_far_enough = True
             for retained_idx in retained:
@@ -261,6 +301,7 @@ class PieceDetector:
 
             contour = max(contours, key=cv2.contourArea).astype(np.int32)
             corners = self._compute_piece_corners(contour)
+            corners = self._order_corners_by_contour_index(corners, contour)
             crop = image[y : y + h, x : x + w].copy()
             piece = Piece(
                 id=-1,
