@@ -1,3 +1,5 @@
 """Puzzle assembly and solving module."""
 
-__all__ = ["solver"]
+from mandorlo.matching.solver import BorderFirstSolver, SolverRun
+
+__all__ = ["BorderFirstSolver", "SolverRun"]

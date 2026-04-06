@@ -23,6 +23,20 @@ def test_detector_finds_6_pieces_in_2x3_fixture(image_2x3_path: Path) -> None:
     assert result.binary_mask.shape[:2] == image_u8.shape[:2]
 
 
+def test_detector_finds_4_pieces_in_2x2_fixture(image_2x2_path: Path) -> None:
+    image = cv2.imread(str(image_2x2_path), cv2.IMREAD_COLOR)
+    assert image is not None
+    image_u8 = cast(NDArray[np.uint8], image)
+
+    # This fixture is darker than 2x3; use a lower bright threshold.
+    detector = PieceDetector(min_area=500, bright_threshold_low=50)
+    result = detector.detect(image_u8)
+
+    assert len(result.bounding_boxes) == 4
+    assert len(result.pieces) == 4
+    assert result.binary_mask.shape[:2] == image_u8.shape[:2]
+
+
 def test_detector_bounding_boxes_are_valid(image_2x3_bgr: NDArray[np.uint8]) -> None:
     detector = PieceDetector(min_area=500)
     result = detector.detect(image_2x3_bgr)
