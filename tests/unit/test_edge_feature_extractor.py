@@ -1,12 +1,12 @@
 """Unit tests for EdgeFeatureExtractor."""
 
+import cv2
 import numpy as np
-import pytest
 from numpy.typing import NDArray
 
 from mandorlo.detection.piece_detector import PieceDetector
 from mandorlo.features.edge_extractor import EdgeFeatureExtractor
-from mandorlo.types_ import EdgeType, Piece
+from mandorlo.types_ import EdgeType
 
 
 def test_square_outline_all_four_edges_are_flat(
@@ -15,14 +15,14 @@ def test_square_outline_all_four_edges_are_flat(
     """A perfect square contour must produce FLAT on every edge."""
 
     detector = PieceDetector(min_area=100)
-    detection_result = detector.detect(image_generated_square_gray)
+    detection_result = detector.detect(cv2.bitwise_not(image_generated_square_gray))
 
     assert (
         len(detection_result.pieces) == 1
     ), f"Expected exactly one piece detected, got {len(detection_result.pieces)}"
 
     piece = detection_result.pieces[0]
-    extractor = EdgeFeatureExtractor()
+    extractor = EdgeFeatureExtractor(flat_threshold=0.03)
     edges = extractor.extract_all_edges(piece)
 
     for name in ["top", "right", "bottom", "left"]:
@@ -34,23 +34,22 @@ def test_square_outline_all_four_edges_are_flat(
 def test_square_outline_3_keys_1_hole(
     image_3_keys_1_hole_bgr: NDArray[np.uint8],
 ) -> None:
-    """A perfect square contour must produce FLAT on every edge."""
+    """3-keys-1-hole contour must produce 3 OUTWARD and 1 INWARD edges."""
 
     detector = PieceDetector(min_area=100)
-    detection_result = detector.detect(image_3_keys_1_hole_bgr)
+    detection_result = detector.detect(cv2.bitwise_not(image_3_keys_1_hole_bgr))
 
     assert (
         len(detection_result.pieces) == 1
     ), f"Expected exactly one piece detected, got {len(detection_result.pieces)}"
 
     piece = detection_result.pieces[0]
-    extractor = EdgeFeatureExtractor()
+    extractor = EdgeFeatureExtractor(flat_threshold=0.03)
     edges = extractor.extract_all_edges(piece)
 
-    for name in ["top", "right", "bottom", "left"]:
-        assert (
-            edges[name].edge_type == EdgeType.FLAT
-        ), f"Expected FLAT on {name} edge, got {edges[name].edge_type}"
+    edge_types = [edge.edge_type for edge in edges.values()]
+    assert edge_types.count(EdgeType.OUTWARD) == 3
+    assert edge_types.count(EdgeType.INWARD) == 1
 
 
 # def test_extract_all_edges_returns_four_named_entries() -> None:

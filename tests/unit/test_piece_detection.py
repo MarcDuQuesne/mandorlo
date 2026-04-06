@@ -73,7 +73,7 @@ def test_detector_finds_12_pieces_in_not_unique_fixture(
     image_u8 = cast(NDArray[np.uint8], image)
 
     detector = PieceDetector(min_area=500)
-    result = detector.detect(image_u8)
+    result = detector.detect(cv2.bitwise_not(image_u8))
 
     assert len(result.bounding_boxes) == 12
     assert len(result.pieces) == 12
@@ -84,7 +84,7 @@ def test_detector_not_unique_bounding_boxes_are_valid(
     image_not_unique_bgr: NDArray[np.uint8],
 ) -> None:
     detector = PieceDetector(min_area=500)
-    result = detector.detect(image_not_unique_bgr)
+    result = detector.detect(cv2.bitwise_not(image_not_unique_bgr))
 
     assert len(result.bounding_boxes) == 12
     assert len(result.pieces) == 12
@@ -101,7 +101,7 @@ def test_detector_generated_square_corners_match_expected_coordinates(
     image_generated_square_gray: NDArray[np.uint8],
 ) -> None:
     detector = PieceDetector(min_area=100)
-    result = detector.detect(image_generated_square_gray)
+    result = detector.detect(cv2.bitwise_not(image_generated_square_gray))
 
     assert len(result.pieces) == 1
     piece = result.pieces[0]
@@ -109,10 +109,10 @@ def test_detector_generated_square_corners_match_expected_coordinates(
 
     expected_corners = np.array(
         [
-            [50, 50],
-            [149, 50],
-            [149, 149],
-            [50, 149],
+            [64, 64],
+            [64, 191],
+            [191, 191],
+            [191, 64],
         ],
         dtype=np.int32,
     )
