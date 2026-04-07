@@ -9,7 +9,11 @@ from numpy.typing import NDArray
 
 from mandorlo.detection.piece_detector import PieceDetector
 from mandorlo.types_ import Placement, SolvedPuzzle
-from mandorlo.visualization import PiecePlotter, SolutionVideoRenderer, VideoRenderConfig
+from mandorlo.visualization import (
+    PiecePlotter,
+    SolutionVideoRenderer,
+    VideoRenderConfig,
+)
 
 
 def test_render_detection_returns_rgb_image(image_2x3_bgr: NDArray[np.uint8]) -> None:
@@ -77,12 +81,23 @@ def test_render_solution_canvas_with_manual_2x3_replot_solution(
         cols=3,
         draw_piece_ids=True,
     )
+    canvas_no_color = PiecePlotter().render_solution_canvas(
+        image_2x3_replot_norot_bgr,
+        solved,
+        rows=2,
+        cols=3,
+        draw_piece_ids=True,
+        colorize_pieces=False,
+    )
 
     assert canvas.dtype == np.uint8
     assert canvas.ndim == 3
     assert canvas.shape[2] == 3
+    assert canvas.shape[:2] == image_2x3_replot_norot_bgr.shape[:2]
     # Ensure we drew content (not just white background).
     assert np.any(canvas < 250)
+    # Colorized rendering should differ from non-colorized rendering.
+    assert not np.array_equal(canvas, canvas_no_color)
 
 
 def test_solution_video_renderer_moves_pieces_in_order(
@@ -153,7 +168,9 @@ def test_solution_video_renderer_calls_ffmpeg_and_writes_output(
     captured: dict[str, object] = {}
     output_path = tmp_path / "solution.mp4"
 
-    def fake_run(cmd: list[str], check: bool, capture_output: bool, text: bool) -> object:
+    def fake_run(
+        cmd: list[str], check: bool, capture_output: bool, text: bool
+    ) -> object:
         captured["cmd"] = cmd
         captured["check"] = check
         captured["capture_output"] = capture_output
@@ -167,7 +184,9 @@ def test_solution_video_renderer_calls_ffmpeg_and_writes_output(
 
         return Completed()
 
-    monkeypatch.setattr("mandorlo.visualization.piece_plotter.shutil.which", lambda _: "ffmpeg")
+    monkeypatch.setattr(
+        "mandorlo.visualization.piece_plotter.shutil.which", lambda _: "ffmpeg"
+    )
     monkeypatch.setattr("mandorlo.visualization.piece_plotter.subprocess.run", fake_run)
 
     renderer = SolutionVideoRenderer()

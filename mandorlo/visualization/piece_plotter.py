@@ -192,7 +192,9 @@ class SolutionVideoRenderer:
         return output
 
     @staticmethod
-    def _normalize_local_progress(progress: float, t_start: float, t_end: float) -> float:
+    def _normalize_local_progress(
+        progress: float, t_start: float, t_end: float
+    ) -> float:
         if progress <= t_start:
             return 0.0
         if progress >= t_end:
@@ -222,6 +224,8 @@ class PiecePlotter:
         cols: int,
         draw_piece_ids: bool = True,
         background_color: tuple[int, int, int] = (255, 255, 255),
+        colorize_pieces: bool = True,
+        piece_color_alpha: float = 0.45,
     ) -> NDArray[np.uint8]:
         """Render a solved puzzle layout on a clean canvas.
 
@@ -232,39 +236,35 @@ class PiecePlotter:
             cols: Number of grid columns in solution layout.
             draw_piece_ids: Whether to draw piece IDs at placement centers.
             background_color: RGB color for the output canvas.
+            colorize_pieces: Whether to tint each piece with a unique tab20 color.
+            piece_color_alpha: Blend strength for per-piece tinting in [0, 1].
 
         Returns:
             RGB image with piece patches composited at solution positions.
         """
         if rows <= 0 or cols <= 0:
             raise ValueError("rows and cols must be > 0")
+        if piece_color_alpha < 0.0 or piece_color_alpha > 1.0:
+            raise ValueError("piece_color_alpha must be in [0.0, 1.0]")
 
         source_rgb = self._to_rgb(image)
+        canvas_h, canvas_w = source_rgb.shape[:2]
 
         if not solved.pieces or not solved.placements:
-            h, w = source_rgb.shape[:2]
-            return np.full((h, w, 3), background_color, dtype=np.uint8)
+            return np.full((canvas_h, canvas_w, 3), background_color, dtype=np.uint8)
 
-        prepared: list[
-            tuple[
-                int,
-                int,
-                int,
-                int,
-                NDArray[np.uint8],
-                NDArray[np.uint8],
-                int,
-            ]
-        ] = []
-        min_left = 10**9
-        min_top = 10**9
-        max_right = -10**9
-        max_bottom = -10**9
+        canvas = np.full((canvas_h, canvas_w, 3), background_color, dtype=np.uint8)
 
-        for placement in solved.placements.values():
-            piece = solved.pieces.get(placement.piece_id)
-            if piece is None:
-                continue
+        piece_ids = sorted(pid for pid in solved.placements if pid in solved.pieces)
+        cmap = plt.get_cmap("tab20", max(len(piece_ids), 1))
+        color_by_piece: dict[int, tuple[int, int, int]] = {}
+        for idx, piece_id in enumerate(piece_ids):
+            r, g, b, _ = cmap(idx)
+            color_by_piece[piece_id] = (int(r * 255), int(g * 255), int(b * 255))
+
+        for piece_id in piece_ids:
+            placement = solved.placements[piece_id]
+            piece = solved.pieces[piece_id]
 
             x, y, w, h = piece.bounding_box
             patch = source_rgb[y : y + h, x : x + w].copy()
@@ -282,6 +282,20 @@ class PiecePlotter:
                 placement.rotation_deg,
             )
 
+            if colorize_pieces and piece_color_alpha > 0.0:
+                piece_color = color_by_piece[piece_id]
+                color_layer = np.full_like(rot_patch, piece_color, dtype=np.uint8)
+                rot_patch = cast(
+                    NDArray[np.uint8],
+                    cv2.addWeighted(
+                        rot_patch,
+                        1.0 - piece_color_alpha,
+                        color_layer,
+                        piece_color_alpha,
+                        0,
+                    ),
+                )
+
             cx = int(round(placement.x))
             cy = int(round(placement.y))
 
@@ -291,38 +305,24 @@ class PiecePlotter:
             right = left + pw
             bottom = top + ph
 
-            min_left = min(min_left, left)
-            min_top = min(min_top, top)
-            max_right = max(max_right, right)
-            max_bottom = max(max_bottom, bottom)
-            prepared.append((left, top, right, bottom, rot_patch, rot_mask, piece.id))
-
-        if not prepared:
-            h, w = source_rgb.shape[:2]
-            return np.full((h, w, 3), background_color, dtype=np.uint8)
-
-        pad = 20
-        canvas_w = (max_right - min_left) + (2 * pad)
-        canvas_h = (max_bottom - min_top) + (2 * pad)
-        canvas = np.full((canvas_h, canvas_w, 3), background_color, dtype=np.uint8)
-
-        for left, top, right, bottom, rot_patch, rot_mask, piece_id in prepared:
-            sx = left - min_left + pad
-            sy = top - min_top + pad
-            ex = right - min_left + pad
-            ey = bottom - min_top + pad
-
-            if sx < 0 or sy < 0 or ex > canvas.shape[1] or ey > canvas.shape[0]:
+            dst_x0 = max(0, left)
+            dst_y0 = max(0, top)
+            dst_x1 = min(canvas_w, right)
+            dst_y1 = min(canvas_h, bottom)
+            if dst_x0 >= dst_x1 or dst_y0 >= dst_y1:
                 continue
 
-            roi = canvas[sy:ey, sx:ex]
-            m = rot_mask > 0
-            roi[m] = rot_patch[m]
+            src_x0 = dst_x0 - left
+            src_y0 = dst_y0 - top
+            src_x1 = src_x0 + (dst_x1 - dst_x0)
+            src_y1 = src_y0 + (dst_y1 - dst_y0)
 
-            cx = sx + ((ex - sx) // 2)
-            cy = sy + ((ey - sy) // 2)
+            roi = canvas[dst_y0:dst_y1, dst_x0:dst_x1]
+            patch_roi = rot_patch[src_y0:src_y1, src_x0:src_x1]
+            mask_roi = rot_mask[src_y0:src_y1, src_x0:src_x1] > 0
+            roi[mask_roi] = patch_roi[mask_roi]
 
-            if draw_piece_ids:
+            if draw_piece_ids and 0 <= cx < canvas_w and 0 <= cy < canvas_h:
                 cv2.putText(
                     canvas,
                     str(piece_id),

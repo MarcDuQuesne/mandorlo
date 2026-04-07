@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Dict, List
+from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
@@ -67,7 +67,7 @@ class Piece:
     id: int
     contour: NDArray[np.int32]
     image_crop: NDArray[np.uint8]
-    edge_descriptors: Dict[str, NDArray[np.float32]] = field(default_factory=dict)
+    edge_descriptors: dict[str, NDArray[np.float32]] = field(default_factory=dict)
     bounding_box: tuple[int, int, int, int] = (0, 0, 0, 0)  # x, y, w, h
     corners: NDArray[np.int32] | None = None  # shape (4, 2), clockwise from top-left
     rotation_deg: float = 0.0
@@ -100,7 +100,7 @@ class EdgeMatch:
     confidence: float
     """Match confidence score in [0, 1]. Higher = better match."""
 
-    details: Dict[str, float] = field(default_factory=dict)
+    details: dict[str, float] = field(default_factory=dict)
     """Optional detailed scoring breakdown (length_match, curvature_score, etc)."""
 
     def __repr__(self) -> str:
@@ -116,13 +116,13 @@ class EdgeMatch:
 class MatchingResult:
     """Results from pairwise matching engine."""
 
-    matches: List[EdgeMatch]
+    matches: list[EdgeMatch]
     """All detected edge matches, sorted by confidence (descending)."""
 
-    edge_features: Dict[tuple[int, str], EdgeFeatures] = field(default_factory=dict)
+    edge_features: dict[tuple[int, str], EdgeFeatures] = field(default_factory=dict)
     """Extracted edge features, keyed by (piece_id, edge_name)."""
 
-    metadata: Dict[str, Any] = field(default_factory=dict)
+    metadata: dict[str, Any] = field(default_factory=dict)
     """Matching parameters and statistics (threshold, n_comparisons, etc)."""
 
     def __repr__(self) -> str:
@@ -130,7 +130,7 @@ class MatchingResult:
         return f"MatchingResult(matches={len(self.matches)} found)"
 
     @property
-    def top_matches(self) -> List[EdgeMatch]:
+    def top_matches(self) -> list[EdgeMatch]:
         """Return matches sorted by confidence (descending)."""
         return sorted(self.matches, key=lambda m: m.confidence, reverse=True)
 
@@ -143,23 +143,34 @@ class Placement:
     x: float
     y: float
     rotation_deg: float  # 0, 90, 180, 270
+    grid_row: int | None = None
+    """Row position in the puzzle grid (0-indexed), if known."""
+
+    grid_col: int | None = None
+    """Column position in the puzzle grid (0-indexed), if known."""
 
     def __repr__(self) -> str:
         """String representation of placement."""
+        grid_str = ""
+        if self.grid_row is not None and self.grid_col is not None:
+            grid_str = f", grid=({self.grid_row}, {self.grid_col})"
+
         return (
             f"Placement(piece={self.piece_id}, "
             f"pos=({self.x:.1f}, {self.y:.1f}), "
-            f"rot={self.rotation_deg}°)"
+            f"rot={self.rotation_deg}°{grid_str})"
         )
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> "Placement":
+    def from_dict(cls, data: dict[str, Any]) -> "Placement":
         """Build a Placement from a dictionary payload."""
         return cls(
             piece_id=int(data["piece_id"]),
             x=float(data["x"]),
             y=float(data["y"]),
             rotation_deg=float(data.get("rotation", data.get("rotation_deg", 0.0))),
+            grid_row=data.get("grid_row"),
+            grid_col=data.get("grid_col"),
         )
 
 
@@ -167,10 +178,10 @@ class Placement:
 class SolvedPuzzle:
     """Represents a fully assembled and solved puzzle."""
 
-    pieces: Dict[int, Piece]
-    placements: Dict[int, Placement]
-    edge_matches: List[EdgeMatch] = field(default_factory=list)
-    metadata: Dict[str, Any] = field(default_factory=dict)
+    pieces: dict[int, Piece]
+    placements: dict[int, Placement]
+    edge_matches: list[EdgeMatch] = field(default_factory=list)
+    metadata: dict[str, Any] = field(default_factory=dict)
 
     def __repr__(self) -> str:
         """String representation of solved puzzle."""
@@ -182,9 +193,9 @@ class SolvedPuzzle:
     @classmethod
     def from_json(
         cls,
-        data: Dict[str, Any],
+        data: dict[str, Any],
         *,
-        pieces: Dict[int, Piece] | None = None,
+        pieces: dict[int, Piece] | None = None,
         assembly_id: int | None = None,
     ) -> "SolvedPuzzle":
         """Build SolvedPuzzle from JSON-like dict payload.
@@ -210,7 +221,7 @@ class SolvedPuzzle:
         """
         pieces_by_id = pieces or {}
 
-        selected: Dict[str, Any]
+        selected: dict[str, Any]
         if "assemblies" in data:
             assemblies = data.get("assemblies")
             if not isinstance(assemblies, list) or not assemblies:
@@ -238,17 +249,61 @@ class SolvedPuzzle:
         if not isinstance(placements_raw, list):
             raise ValueError("Missing or invalid 'placements' list")
 
-        placements: Dict[int, Placement] = {}
+        placements: dict[int, Placement] = {}
         for item in placements_raw:
             if not isinstance(item, dict):
                 raise ValueError("Each placement must be an object")
             placement = Placement.from_dict(item)
             placements[placement.piece_id] = placement
 
-        metadata: Dict[str, Any] = {}
+        metadata: dict[str, Any] = {}
         if "score" in selected:
             metadata["score"] = float(selected["score"])
         if "assembly_id" in selected:
             metadata["assembly_id"] = int(selected["assembly_id"])
 
+        # Handle geometry metadata (either from payload or computed from placements)
+        if "geometry" in selected:
+            geom_data = selected["geometry"]
+            if isinstance(geom_data, dict):
+                metadata["geometry"] = {
+                    "rows": geom_data.get("rows"),
+                    "cols": geom_data.get("cols"),
+                }
+
         return cls(pieces=pieces_by_id, placements=placements, metadata=metadata)
+
+    def compute_geometry_from_placements(self) -> dict[str, int] | None:
+        """Compute puzzle dimensions from grid positions in placements.
+
+        Returns a dict with 'rows' and 'cols' if all placements have grid positions,
+        otherwise returns None.
+        """
+        if not self.placements:
+            return None
+
+        # Check if all placements have grid positions
+        rows_and_cols = [
+            (p.grid_row, p.grid_col)
+            for p in self.placements.values()
+            if p.grid_row is not None and p.grid_col is not None
+        ]
+
+        # Return None if not all placements have grid positions
+        if len(rows_and_cols) != len(self.placements):
+            return None
+
+        # Compute max row and col from verified positions
+        max_row = max(row for row, col in rows_and_cols)
+        max_col = max(col for row, col in rows_and_cols)
+
+        return {"rows": max_row + 1, "cols": max_col + 1}
+
+    def set_geometry(self, rows: int, cols: int) -> None:
+        """Set or update the puzzle geometry in metadata.
+
+        Args:
+            rows: Number of rows in the puzzle grid.
+            cols: Number of columns in the puzzle grid.
+        """
+        self.metadata["geometry"] = {"rows": rows, "cols": cols}

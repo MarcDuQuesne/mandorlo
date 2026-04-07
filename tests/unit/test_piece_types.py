@@ -42,6 +42,17 @@ def test_placement_repr_is_human_readable() -> None:
     assert "rot=90" in text
 
 
+def test_placement_repr_includes_grid_position() -> None:
+    placement = Placement(
+        piece_id=5, x=12.5, y=44.0, rotation_deg=90, grid_row=1, grid_col=2
+    )
+
+    text = repr(placement)
+    assert "piece=5" in text
+    assert "rot=90" in text
+    assert "grid=(1, 2)" in text
+
+
 def test_solved_puzzle_repr_counts_pieces_and_matches() -> None:
     piece = Piece(id=0, contour=_sample_contour(), image_crop=_sample_crop())
     placement = Placement(piece_id=0, x=0.0, y=0.0, rotation_deg=0)
@@ -87,3 +98,71 @@ def test_solved_puzzle_from_json_assembly_payload() -> None:
 def test_solved_puzzle_from_json_raises_for_missing_placements() -> None:
     with pytest.raises(ValueError):
         SolvedPuzzle.from_json({"assemblies": [{"assembly_id": 0}]})
+
+
+def test_placement_with_grid_position_from_dict() -> None:
+    data = {
+        "piece_id": 3,
+        "x": 10.0,
+        "y": 20.0,
+        "rotation": 180,
+        "grid_row": 1,
+        "grid_col": 2,
+    }
+    placement = Placement.from_dict(data)
+
+    assert placement.piece_id == 3
+    assert placement.x == 10.0
+    assert placement.y == 20.0
+    assert placement.rotation_deg == 180
+    assert placement.grid_row == 1
+    assert placement.grid_col == 2
+
+
+def test_solved_puzzle_compute_geometry_from_placements() -> None:
+    piece = Piece(id=0, contour=_sample_contour(), image_crop=_sample_crop())
+    placements = {
+        0: Placement(piece_id=0, x=0.0, y=0.0, rotation_deg=0, grid_row=0, grid_col=0),
+        1: Placement(piece_id=1, x=0.0, y=0.0, rotation_deg=0, grid_row=0, grid_col=1),
+        2: Placement(piece_id=2, x=0.0, y=0.0, rotation_deg=0, grid_row=1, grid_col=1),
+    }
+    solved = SolvedPuzzle(pieces={0: piece}, placements=placements)
+
+    geometry = solved.compute_geometry_from_placements()
+    assert geometry is not None
+    assert geometry["rows"] == 2
+    assert geometry["cols"] == 2
+
+
+def test_solved_puzzle_compute_geometry_returns_none_without_grid_positions() -> None:
+    piece = Piece(id=0, contour=_sample_contour(), image_crop=_sample_crop())
+    placement = Placement(piece_id=0, x=0.0, y=0.0, rotation_deg=0)
+    solved = SolvedPuzzle(pieces={0: piece}, placements={0: placement})
+
+    geometry = solved.compute_geometry_from_placements()
+    assert geometry is None
+
+
+def test_solved_puzzle_set_geometry() -> None:
+    piece = Piece(id=0, contour=_sample_contour(), image_crop=_sample_crop())
+    placement = Placement(piece_id=0, x=0.0, y=0.0, rotation_deg=0)
+    solved = SolvedPuzzle(pieces={0: piece}, placements={0: placement})
+
+    solved.set_geometry(3, 4)
+    assert "geometry" in solved.metadata
+    assert solved.metadata["geometry"]["rows"] == 3
+    assert solved.metadata["geometry"]["cols"] == 4
+
+
+def test_solved_puzzle_from_json_preserves_geometry_metadata() -> None:
+    piece = Piece(id=0, contour=_sample_contour(), image_crop=_sample_crop())
+    payload = {
+        "placements": [{"piece_id": 0, "x": 0, "y": 0, "rotation": 0}],
+        "geometry": {"rows": 3, "cols": 4},
+    }
+
+    solved = SolvedPuzzle.from_json(payload, pieces={0: piece})
+
+    assert "geometry" in solved.metadata
+    assert solved.metadata["geometry"]["rows"] == 3
+    assert solved.metadata["geometry"]["cols"] == 4
