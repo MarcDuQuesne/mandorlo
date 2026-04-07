@@ -356,6 +356,7 @@ class PiecePlotter:
         show_corners: bool = True,
         show_corner_indices: bool = True,
         show_bounding_boxes: bool = False,
+        show_edge_names: bool = False,
     ) -> NDArray[np.uint8]:
         """Render a visualization overlay for detected pieces.
 
@@ -366,6 +367,18 @@ class PiecePlotter:
 
         canvas = self._to_rgb(image)
         fill_overlay = canvas.copy()
+        image_h, image_w = canvas.shape[:2]
+        min_dim = max(1, min(image_h, image_w))
+
+        # Scale text to image size so labels remain readable across resolutions.
+        piece_id_font_scale = max(0.5, min(1.8, min_dim / 700.0))
+        piece_id_thickness = max(1, int(round(piece_id_font_scale * 2)))
+        piece_id_outline = max(piece_id_thickness + 1, piece_id_thickness * 2)
+
+        edge_name_font_scale = max(0.45, min(1.4, min_dim / 1000.0))
+        edge_name_thickness = max(1, int(round(edge_name_font_scale * 2)))
+        edge_name_outline = max(edge_name_thickness + 1, edge_name_thickness * 2)
+        edge_name_offset = max(12, int(round(min_dim * 0.03)))
 
         cmap = plt.get_cmap("tab20", max(len(detection.pieces), 1))
 
@@ -395,24 +408,35 @@ class PiecePlotter:
                 cx = x + (w // 2)
                 cy = y + (h // 2)
 
+            piece_text = str(piece.id)
+            (piece_text_w, piece_text_h), piece_baseline = cv2.getTextSize(
+                piece_text,
+                cv2.FONT_HERSHEY_SIMPLEX,
+                piece_id_font_scale,
+                piece_id_thickness,
+            )
+            piece_text_org = (
+                int(cx - (piece_text_w / 2)),
+                int(cy + (piece_text_h / 2) - piece_baseline),
+            )
             cv2.putText(
                 canvas,
-                str(piece.id),
-                (cx - 12, cy + 8),
+                piece_text,
+                piece_text_org,
                 cv2.FONT_HERSHEY_SIMPLEX,
-                1.0,
-                (255, 255, 255),
-                4,
+                piece_id_font_scale,
+                (0, 0, 0),
+                piece_id_outline,
                 cv2.LINE_AA,
             )
             cv2.putText(
                 canvas,
-                str(piece.id),
-                (cx - 12, cy + 8),
+                piece_text,
+                piece_text_org,
                 cv2.FONT_HERSHEY_SIMPLEX,
-                1.0,
-                (0, 0, 0),
-                2,
+                piece_id_font_scale,
+                (255, 255, 255),
+                piece_id_thickness,
                 cv2.LINE_AA,
             )
 
@@ -431,6 +455,46 @@ class PiecePlotter:
                             1,
                             cv2.LINE_AA,
                         )
+
+            if (
+                show_edge_names
+                and piece.corners is not None
+                and len(piece.corners) >= 4
+            ):
+                edge_names = ["top", "right", "bottom", "left"]
+                corners = piece.corners
+                cx_f = float(np.mean(corners[:, 0]))
+                cy_f = float(np.mean(corners[:, 1]))
+                for edge_idx, edge_name in enumerate(edge_names):
+                    pt_a = corners[edge_idx % 4]
+                    pt_b = corners[(edge_idx + 1) % 4]
+                    mx = (float(pt_a[0]) + float(pt_b[0])) / 2.0
+                    my = (float(pt_a[1]) + float(pt_b[1])) / 2.0
+                    dx = mx - cx_f
+                    dy = my - cy_f
+                    dist = (dx**2 + dy**2) ** 0.5 or 1.0
+                    lx = int(round(mx + (dx / dist) * edge_name_offset))
+                    ly = int(round(my + (dy / dist) * edge_name_offset))
+                    cv2.putText(
+                        canvas,
+                        edge_name,
+                        (lx, ly),
+                        cv2.FONT_HERSHEY_SIMPLEX,
+                        edge_name_font_scale,
+                        (0, 0, 0),
+                        edge_name_outline,
+                        cv2.LINE_AA,
+                    )
+                    cv2.putText(
+                        canvas,
+                        edge_name,
+                        (lx, ly),
+                        cv2.FONT_HERSHEY_SIMPLEX,
+                        edge_name_font_scale,
+                        color_rgb,
+                        edge_name_thickness,
+                        cv2.LINE_AA,
+                    )
 
         if fill_alpha > 0.0:
             canvas = cast(

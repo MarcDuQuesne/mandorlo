@@ -186,11 +186,18 @@ class PairwiseEdgeMatcher:
         ):
             return 0.0
 
-        # 1. Length compatibility (hard constraint)
+        # 1. Length compatibility
         length_ratio = min(edge_a.length, edge_b.length) / max(
             edge_a.length, edge_b.length, 1e-6
         )
         if length_ratio < (1 - self.length_tolerance):
+            return 0.0
+
+        # 2. Contour Length compatibility
+        length_ratio_contour = min(
+            len(edge_a.contour_points), len(edge_b.contour_points)
+        ) / max(len(edge_a.contour_points), len(edge_b.contour_points), 1e-6)
+        if length_ratio_contour < (1 - self.length_tolerance):
             return 0.0
 
         # 2. & 3. Curvature profile comparison
@@ -213,7 +220,10 @@ class PairwiseEdgeMatcher:
 
         # 5. Combine signals
         compatibility = (
-            self.w_curvature * curvature_score + self.w_roughness * roughness_score
+            # self.w_curvature * curvature_score + self.w_roughness *
+            roughness_score
+            * length_ratio_contour
+            * length_ratio
         )
 
         return float(np.clip(compatibility, 0.0, 1.0))
